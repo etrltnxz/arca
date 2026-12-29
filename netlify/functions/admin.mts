@@ -10,16 +10,34 @@ function slugify(input: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function parseFiniteInt(val: unknown, fallback: number, min = 0, max = 1_000_000): number | null {
+  if (val === undefined || val === null || val === "") return fallback;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function parseSafeImageUrl(val: unknown, fallback: string): string | null {
+  if (val === undefined || val === null || val === "") return fallback;
+  if (typeof val !== "string") return null;
+  const trimmed = val.trim();
+  if (trimmed.startsWith("/images/") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+  return null;
+}
+
 export default async (req: Request, context: Context) => {
   const session = extractSession(req, context);
   if (!session) {
     return jsonResponse({ error: "Authentication required" }, 401);
   }
-  if (session.role !== "admin") {
-    return jsonResponse({ error: "Forbidden — Admin role required" }, 403);
-  }
 
   const { db, engine } = await loadDb();
+  const caller = db.users.find((u) => u.id === session.uid);
+  if (!caller || caller.role !== "admin") {
+    return jsonResponse({ error: "Forbidden — Live Admin role required" }, 403);
+  }
   const url = new URL(req.url);
   const resource = url.pathname.split("/").pop();
 
@@ -62,17 +80,36 @@ export default async (req: Request, context: Context) => {
         ? `${baseSlug}-${Date.now().toString(36).slice(-3)}`
         : baseSlug;
 
-      const retailCents = Math.max(0, Math.round(Number(body.retailCents ?? 3999)));
-      const discountPct = Math.min(100, Math.max(0, Math.round(Number(body.discountPct ?? 0))));
+      const retailCents = parseFiniteInt(body.retailCents, 3999, 0, 500_000);
+      const discountPct = parseFiniteInt(body.discountPct, 0, 0, 100);
+      const sizeGbRaw = body.sizeGb === undefined ? 38.5 : Number(body.sizeGb);
+      if (retailCents === null || discountPct === null || !Number.isFinite(sizeGbRaw) || sizeGbRaw <= 0) {
+        return jsonResponse({ error: "Invalid numeric values for price, discount, or sizeGb." }, 400);
+      }
+
+      const coverImage = parseSafeImageUrl(body.coverImage, "/images/hero_solaris_drift.jpg");
+      const heroImage = parseSafeImageUrl(body.heroImage, coverImage ?? "/images/hero_solaris_drift.jpg");
+      if (!coverImage || !heroImage) {
+        return jsonResponse({ error: "Image URL must start with /images/ or https://." }, 400);
+      }
+
       const isWeeklyFree = Boolean(body.isWeeklyFree);
+      const parsedSale =
+        body.saleCents !== undefined ? parseFiniteInt(body.saleCents, retailCents, 0, 500_000) : null;
+      if (body.saleCents !== undefined && parsedSale === null) {
+        return jsonResponse({ error: "Invalid saleCents value." }, 400);
+      }
       const saleCents = isWeeklyFree
         ? 0
-        : body.saleCents !== undefined
-          ? Math.max(0, Math.round(Number(body.saleCents)))
+        : parsedSale !== null
+          ? parsedSale
           : Math.round(retailCents * (1 - discountPct / 100));
-      const deluxeCents = Math.max(saleCents, Math.round(Number(body.deluxeCents ?? saleCents + 1500)));
-
-      const coverImage = body.coverImage?.trim() || "/images/hero_solaris_drift.jpg";
+      const parsedDeluxe = parseFiniteInt(body.deluxeCents, saleCents + 1500, saleCents, 600_000);
+      if (parsedDeluxe === null) {
+        return jsonResponse({ error: "Invalid deluxeCents value." }, 400);
+      }
+      const deluxeCents = parsedDeluxe;
+      const sizeGb = Number(sizeGbRaw.toFixed(1));
 
       const newGame: Game = {
         id,
@@ -100,21 +137,21 @@ export default async (req: Request, context: Context) => {
             : "New Release",
         ratingPct: 95,
         reviewCount: 1,
-        sizeGb: Number(body.sizeGb ?? 38.5),
-        heroImage: body.heroImage?.trim() || coverImage,
+        sizeGb,
+        heroImage,
         coverImage,
         screenshots: [coverImage],
         minSpecs: {
           cpu: "Ryzen 5 5600 / i5-12400",
           ram: "16 GB DDR4",
           gpu: "RTX 3060 / RX 6600 XT",
-          storage: `${Number(body.sizeGb ?? 38.5)} GB SSD`,
+          storage: `${sizeGb} GB SSD`,
         },
         recSpecs: {
           cpu: "Ryzen 7 7800X3D / i7-14700K",
           ram: "32 GB DDR5",
           gpu: "RTX 4070 / RX 7800 XT",
-          storage: `${Number(body.sizeGb ?? 38.5)} GB NVMe SSD`,
+          storage: `${sizeGb} GB NVMe SSD`,
         },
         patchVersion: "1.0.0",
         patchNotes: "Initial ARCA Client release build.",
@@ -152,9 +189,15 @@ export default async (req: Request, context: Context) => {
         game.category = body.category.trim() || game.category;
         game.genre = game.category;
       }
-      if (body.retailCents !== undefined) game.retailCents = Math.max(0, Math.round(body.retailCents));
+      if (body.retailCents !== undefined) {
+        const parsedRetail = parseFiniteInt(body.retailCents, game.retailCents, 0, 500_000);
+        if (parsedRetail === null) return jsonResponse({ error: "Invalid retailCents." }, 400);
+        game.retailCents = parsedRetail;
+      }
       if (body.discountPct !== undefined) {
-        game.discountPct = Math.min(100, Math.max(0, Math.round(body.discountPct)));
+        const parsedDisc = parseFiniteInt(body.discountPct, game.discountPct, 0, 100);
+        if (parsedDisc === null) return jsonResponse({ error: "Invalid discountPct." }, 400);
+        game.discountPct = parsedDisc;
       }
       if (body.isWeeklyFree !== undefined) {
         game.isWeeklyFree = Boolean(body.isWeeklyFree);
@@ -208,7 +251,8 @@ export default async (req: Request, context: Context) => {
     }
 
     if (body.action === "wallet_topup") {
-      const add = Math.max(100, Math.round(Number(body.amountCents ?? 2500)));
+      const add = parseFiniteInt(body.amountCents, 2500, 100, 500_000);
+      if (add === null) return jsonResponse({ error: "Invalid amountCents." }, 400);
       user.walletCents += add;
       await saveDb(db);
       return jsonResponse({ users: db.users.map(toPublicUserSummary) });
