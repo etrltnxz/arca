@@ -5,12 +5,16 @@ import {
   buildSetSessionCookieHeader,
   extractSession,
   hashPassword,
+  isSameOrigin,
   signSessionToken,
   verifyPassword,
 } from "../lib/auth";
 import { buildClientState, jsonResponse, loadDb, saveDb } from "../lib/store";
 
 export default async (req: Request, context: Context) => {
+  if (req.method !== "GET" && !isSameOrigin(req)) {
+    return jsonResponse({ error: "Cross-origin mutation rejected." }, 403);
+  }
   const url = new URL(req.url);
   const action = url.pathname.split("/").pop();
   const { db, engine } = await loadDb();

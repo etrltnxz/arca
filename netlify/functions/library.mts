@@ -1,8 +1,11 @@
 import type { Config, Context } from "@netlify/functions";
-import { extractSession, generateLicenseKey, verifyLicenseKey } from "../lib/auth";
+import { extractSession, generateLicenseKey, isSameOrigin, verifyLicenseKey } from "../lib/auth";
 import { jsonResponse, loadDb, saveDb, toProfile } from "../lib/store";
 
 export default async (req: Request, context: Context) => {
+  if (req.method !== "GET" && !isSameOrigin(req)) {
+    return jsonResponse({ error: "Cross-origin mutation rejected." }, 403);
+  }
   const session = extractSession(req, context);
   if (!session) {
     return jsonResponse({ error: "Please sign in to access your game library." }, 401);

@@ -1,12 +1,15 @@
 import { createHmac } from "node:crypto";
 import type { Config, Context } from "@netlify/functions";
 import type { LicenseVerificationResult } from "../../src/lib/types";
-import { extractSession, signLicense, verifyLicenseKey } from "../lib/auth";
+import { extractSession, isSameOrigin, signLicense, verifyLicenseKey } from "../lib/auth";
 import { jsonResponse, loadDb, saveDb } from "../lib/store";
 
 export default async (req: Request, context: Context) => {
   if (req.method !== "POST") {
     return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+  if (!isSameOrigin(req)) {
+    return jsonResponse({ error: "Cross-origin mutation rejected." }, 403);
   }
 
   const { db } = await loadDb();

@@ -1,6 +1,6 @@
 import type { Config, Context } from "@netlify/functions";
 import type { Game } from "../../src/lib/types";
-import { extractSession, generateLicenseKey } from "../lib/auth";
+import { extractSession, generateLicenseKey, isSameOrigin } from "../lib/auth";
 import { jsonResponse, loadDb, saveDb, toPublicUserSummary } from "../lib/store";
 
 function slugify(input: string): string {
@@ -28,6 +28,9 @@ function parseSafeImageUrl(val: unknown, fallback: string): string | null {
 }
 
 export default async (req: Request, context: Context) => {
+  if (req.method !== "GET" && !isSameOrigin(req)) {
+    return jsonResponse({ error: "Cross-origin mutation rejected." }, 403);
+  }
   const session = extractSession(req, context);
   if (!session) {
     return jsonResponse({ error: "Authentication required" }, 401);

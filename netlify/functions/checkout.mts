@@ -1,5 +1,5 @@
 import type { Config, Context } from "@netlify/functions";
-import { extractSession, generateLicenseKey } from "../lib/auth";
+import { extractSession, generateLicenseKey, isSameOrigin } from "../lib/auth";
 import { jsonResponse, mutateDb, toProfile } from "../lib/store";
 
 export const PROMO_CODES: Record<string, number> = {
@@ -35,6 +35,9 @@ export function calculateOrderTotals(
 export default async (req: Request, context: Context) => {
   if (req.method !== "POST") {
     return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+  if (!isSameOrigin(req)) {
+    return jsonResponse({ error: "Cross-origin mutation rejected." }, 403);
   }
 
   const session = extractSession(req, context);

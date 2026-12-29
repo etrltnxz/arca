@@ -1,8 +1,11 @@
 import type { Config, Context } from "@netlify/functions";
-import { extractSession } from "../lib/auth";
+import { extractSession, isSameOrigin } from "../lib/auth";
 import { jsonResponse, loadDb, saveDb } from "../lib/store";
 
 export default async (req: Request, context: Context) => {
+  if (req.method !== "GET" && !isSameOrigin(req)) {
+    return jsonResponse({ error: "Cross-origin mutation rejected." }, 403);
+  }
   const session = extractSession(req, context);
   if (!session) {
     return jsonResponse({ error: "Please sign in to manage your cart." }, 401);
