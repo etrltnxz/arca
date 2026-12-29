@@ -1,34 +1,21 @@
-# KINETIC CLIENT — Unified PC Game Storefront & Launcher
+# ARCA — Unified PC Game Storefront, License Auth & Admin Console
 
-Full-stack PC gaming storefront, game library launcher, and live squad rail built in the **Volt Obsidian** design system (`Syne`, `Manrope`, `Fira Code`).
+Full-stack PC gaming storefront, multi-category filter catalog, cryptographic game license authentication, role-based User & Admin authentication, and Admin Dashboard — built in the **Volt Obsidian** design system (`Syne`, `Manrope`, `Fira Code`) with Watermelon UI (`motion/react`) micro-interactions and a 21st.dev-adapted `⌘K` Command Palette.
 
-## Design-to-Production Pipeline
-- **Stitch Exploration & Flow Screens:** [View Stitch Project](https://stitch.google.com/projects/1419489062040506686)
-- **Figma Design System & Interactive Prototype:** [View Figma File](https://www.figma.com/design/OfCTc4sGkOZ7f8i0tkxKLG)
-- **Design System Spec:** [`DESIGN.md`](./DESIGN.md)
+## Links
+- **GitHub Repository:** https://github.com/etrltnxz/arca
+- **Netlify Project:** https://arca-launcher.netlify.app
+- **Figma Design System & Interactive Prototype:** https://www.figma.com/design/OfCTc4sGkOZ7f8i0tkxKLG
+- **Stitch Exploration & Flow Screens:** https://stitch.google.com/projects/1419489062040506686
+
+## Demo Accounts (User & Admin)
+- **Player Account (`user`):** `kaelen@arca.gg` / `arca123` (5 licensed games, `$64.20` ARCA Wallet)
+- **Admin Account (`admin`):** `admin@arca.gg` / `admin123` (Full Admin Dashboard CRUD & license management)
+- **Register:** Anyone can create a new Player account at `/login` (`$100.00` welcome wallet credit).
 
 ## Features
-- **Unified Launcher Shell:** Persistent top navigation, live search, `⌘K / Ctrl+K` Quick Command Palette, Wishlist & Cart counters, Wallet balance, and right-hand Friends & Recent Activity rail.
-- **Storefront Home (`/`):** Quick-Launch recently played bar, live patch download progress with Pause/Resume, Solaris Drift hero spotlight, Weekly Free claim flow, curated deals, and genre filtering.
-- **Game Detail (`/game/:slug`):** Interactive screenshot gallery, Standard/Deluxe edition switcher, friend ownership social proof, PC Minimum/Recommended specs, and live review publishing.
-- **Library (`/library`):** Filter by All / Installed / Favorites / Wishlist, disk storage telemetry, Play / Install / Uninstall controls, achievements progress, and expandable patch notes.
-- **Cart & Checkout (`/cart`):** Promo codes (`KINETIC10`, `VOLT20`), Gift to a Friend selector, KINETIC Wallet balance checkout (or Visa/PayPal), order confirmation receipt, and cross-sell recommendations.
-- **News & Community (`/news`):** Filterable patch notes, developer dispatches, and community events.
-
-## Backend & Database (Netlify Functions + Postgres / Blobs)
-- PostgreSQL schema migration in `netlify/database/migrations/20261229120000_init_kinetic.sql` using `@netlify/database` with automatic `@netlify/blobs` persistence fallback.
-- Serverless API endpoints under `netlify/functions/*.mts`:
-  - `GET /api/bootstrap`
-  - `GET /api/games` & `GET /api/games/:slug`
-  - `GET / POST / DELETE /api/cart`
-  - `POST /api/wishlist`
-  - `GET / POST /api/library`
-  - `POST /api/checkout`
-  - `GET / PATCH /api/downloads`
-  - `POST /api/reviews`
-
-## Local Development
-```bash
-npm install
-npm run dev
-```
+- **Beranda (`/`) & Kategori (`/categories`):** Browse by dynamic game category, multi-facet filters (Price Tier, Ownership/License Status, Feature Tags, Sort Order), and real-time **Instant Search** dropdown showing category + verified license ownership.
+- **Game Ownership & License Authentication:** Cryptographic license keys (`ARC-XXXX-XXXX-XXXX`) + HMAC-SHA256 signatures verified via `POST /api/licenses/verify` with full server-side audit logging and one-click copy confirmation.
+- **Role-Based Auth (`/login`):** Salted `scrypt` password hashing + signed `HttpOnly` session cookies supporting Guest, Player (`user`), and Administrator (`admin`) roles.
+- **Admin Dashboard (`/admin`):** KPI overview, Catalog CRUD (add/edit/discount/Weekly Free/delete games), User Wallet top-up, Grant/Revoke Game Licenses, and real-time License Verification & Orders Audit Log.
+- **Backend & PostgreSQL:** `@netlify/database` (PostgreSQL) migrations in `netlify/database/migrations/` + 10 serverless Netlify Functions under `netlify/functions/*.mts`.

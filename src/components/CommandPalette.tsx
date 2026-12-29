@@ -131,7 +131,7 @@ export function CommandPalette({ items, open, onOpenChange }: CommandPaletteProp
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="KINETIC quick command palette"
+        aria-label="ARCA quick command palette"
         className="w-full max-w-xl overflow-hidden rounded bg-surface-low border border-outline-variant shadow-2xl"
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-outline-variant bg-surface-lowest">
@@ -215,7 +215,7 @@ export function CommandPalette({ items, open, onOpenChange }: CommandPaletteProp
               <CornerDownLeft className="w-3 h-3" /> Select
             </span>
           </div>
-          <span>KINETIC Quick Command</span>
+          <span>ARCA Quick Command</span>
         </div>
       </div>
     </div>,

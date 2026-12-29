@@ -1,9 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ArcaLogo } from "./components/ArcaLogo";
 import { LauncherShell } from "./components/LauncherShell";
 import { KineticProvider, useKinetic } from "./lib/KineticContext";
+import { AdminDashboardPage } from "./pages/AdminDashboardPage";
 import { CartCheckoutPage } from "./pages/CartCheckoutPage";
+import { CategoriesPage } from "./pages/CategoriesPage";
 import { GameDetailPage } from "./pages/GameDetailPage";
 import { LibraryPage } from "./pages/LibraryPage";
+import { LoginPage } from "./pages/LoginPage";
 import { NewsCommunityPage } from "./pages/NewsCommunityPage";
 import { StoreHomePage } from "./pages/StoreHomePage";
 
@@ -13,11 +17,9 @@ function AppRoutes() {
   if (loading) {
     return (
       <div className="min-h-screen bg-surface text-on-surface flex flex-col items-center justify-center gap-3">
-        <div className="w-8 h-8 rounded-sm bg-volt text-on-volt font-headline font-bold flex items-center justify-center">
-          K
-        </div>
+        <ArcaLogo className="w-10 h-10" />
         <span className="font-mono text-xs text-on-surface-variant">
-          Initializing KINETIC Client Telemetry...
+          Initializing ARCA Client Telemetry...
         </span>
       </div>
     );
@@ -43,10 +45,13 @@ function AppRoutes() {
     <LauncherShell>
       <Routes>
         <Route path="/" element={<StoreHomePage />} />
+        <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/game/:slug" element={<GameDetailPage />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/cart" element={<CartCheckoutPage />} />
         <Route path="/news" element={<NewsCommunityPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/admin" element={<AdminDashboardPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </LauncherShell>

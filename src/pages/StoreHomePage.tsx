@@ -1,11 +1,19 @@
-import { Bookmark, Check, Play } from "lucide-react";
+import {
+  ArrowRight,
+  Bookmark,
+  Check,
+  Grid2x2,
+  KeyRound,
+  LogIn,
+  Play,
+  ShieldCheck,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { DownloadStrip } from "../components/DownloadStrip";
+import { SlidingTabs } from "../components/WatermelonUI";
 import { useKinetic } from "../lib/KineticContext";
 import { cn, formatPrice } from "../lib/format";
-
-const GENRES = ["All", "Extraction", "Action RPG", "Automation", "Racing Sim"];
 
 export function StoreHomePage() {
   const {
@@ -15,21 +23,32 @@ export function StoreHomePage() {
     addToCart,
     toggleWishlist,
     claimFreeGame,
-    launchGame,
+    openLicenseModal,
   } = useKinetic();
   const navigate = useNavigate();
-  const [selectedGenre, setSelectedGenre] = useState("All");
+  const [selectedCategory, setSelectedCategory] = useState("All");
+
+  const categoriesWithCounts = useMemo(() => {
+    if (!state) return [];
+    const counts = new Map<string, number>();
+    for (const g of state.games) {
+      counts.set(g.category, (counts.get(g.category) ?? 0) + 1);
+    }
+    return [...counts.entries()].map(([name, count]) => ({ name, count }));
+  }, [state]);
 
   const quickLaunchGames = useMemo(() => {
-    if (!state) return [];
+    if (!state || !state.authenticated) return [];
     return state.library
-      .filter((entry) => entry.installed)
+      .filter((entry) => entry.installed && !entry.licenseRevoked)
       .slice(0, 4)
       .map((entry) => ({
         entry,
         game: state.games.find((g) => g.id === entry.gameId),
       }))
-      .filter((x): x is { entry: typeof x.entry; game: NonNullable<typeof x.game> } => Boolean(x.game));
+      .filter((x): x is { entry: typeof x.entry; game: NonNullable<typeof x.game> } =>
+        Boolean(x.game)
+      );
   }, [state]);
 
   const featuredGame = useMemo(
@@ -41,77 +60,122 @@ export function StoreHomePage() {
     if (!state) return [];
     const q = searchQuery.trim().toLowerCase();
     return state.games.filter((g) => {
-      if (!q && selectedGenre === "All" && g.slug === "solaris-drift") {
-        // Keep Solaris Drift in hero when unfiltered so curated shelf highlights Ironbound, Kiln & Circuit, Hollowstar + more
+      if (!q && selectedCategory === "All" && g.slug === "solaris-drift") {
         return false;
       }
-      const matchesGenre = selectedGenre === "All" || g.genre === selectedGenre;
+      const matchesCat = selectedCategory === "All" || g.category === selectedCategory;
       const matchesQ =
         !q ||
         g.title.toLowerCase().includes(q) ||
         g.developer.toLowerCase().includes(q) ||
-        g.genre.toLowerCase().includes(q) ||
+        g.category.toLowerCase().includes(q) ||
         g.tags.some((t) => t.toLowerCase().includes(q));
-      return matchesGenre && matchesQ;
+      return matchesCat && matchesQ;
     });
-  }, [state, searchQuery, selectedGenre]);
+  }, [state, searchQuery, selectedCategory]);
 
   if (!state || !featuredGame) return null;
 
   const isFeaturedWishlisted = state.wishlist.includes(featuredGame.id);
-  const isFeaturedOwned = state.library.some((l) => l.gameId === featuredGame.id);
+  const featuredLicense = state.library.find(
+    (l) => l.gameId === featuredGame.id && !l.licenseRevoked
+  );
+
+  const tabOptions = [
+    { value: "All", label: "All", count: state.games.length },
+    ...categoriesWithCounts.map((c) => ({ value: c.name, label: c.name, count: c.count })),
+  ];
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Quick-Launch Recently Played + Live Download Bar */}
-      <section aria-label="Quick launch and downloads" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h1 className="font-headline font-semibold text-xl tracking-tight text-on-surface">
-            Jump Back In
-          </h1>
-          <Link
-            to="/library"
-            className="text-xs font-semibold text-cyan hover:text-volt transition-colors duration-120"
-          >
-            Open Full Library
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {quickLaunchGames.map(({ entry, game }) => (
-            <div
-              key={game.id}
-              className="flex items-center justify-between gap-2.5 p-2 rounded bg-surface-container border border-outline-variant hover:border-outline transition-colors duration-120"
+      {/* Guest Sign-In Strip OR Jump Back In for Authenticated Players */}
+      {!state.authenticated ? (
+        <section className="p-4 rounded bg-surface-container border border-outline-variant flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col gap-0.5">
+            <h1 className="font-headline font-bold text-lg text-on-surface">
+              Beranda ARCA — Sign In to Authenticate Your Owned Games
+            </h1>
+            <p className="text-xs text-on-surface-variant">
+              Browse all categories freely as Guest, or sign in as Player or Admin to verify game
+              licenses, launch installed titles, checkout, and manage the catalog.
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-volt hover:bg-volt-hover text-on-volt text-xs font-bold transition-colors"
             >
-              <Link to={`/game/${game.slug}`} className="flex items-center gap-2.5 min-w-0 flex-1">
-                <img
-                  src={game.coverImage}
-                  alt={game.title}
-                  className="w-11 h-12 rounded-sm object-cover shrink-0 border border-outline-variant"
-                />
-                <div className="flex flex-col min-w-0">
-                  <span className="text-sm font-semibold text-on-surface truncate">
-                    {game.title.split(":")[0]}
-                  </span>
-                  <span className="font-mono text-xs text-on-surface-variant tabular-nums">
-                    {entry.playtimeHours.toFixed(1)}h
-                  </span>
-                </div>
-              </Link>
-              <button
-                type="button"
-                onClick={() => void launchGame(game.id)}
-                aria-label={`Launch ${game.title}`}
-                className="w-8 h-8 rounded bg-volt hover:bg-volt-hover text-on-volt flex items-center justify-center shrink-0 transition-colors duration-120"
-              >
-                <Play className="w-4 h-4 fill-current" />
-              </button>
+              <LogIn className="w-3.5 h-3.5" /> Sign In (User / Admin)
+            </Link>
+            <Link
+              to="/categories"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-surface-high border border-outline-variant hover:border-volt text-xs font-semibold text-on-surface transition-colors"
+            >
+              <Grid2x2 className="w-3.5 h-3.5 text-cyan" /> Browse Kategori
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <section aria-label="Quick launch and downloads" className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-headline font-semibold text-xl tracking-tight text-on-surface">
+                Jump Back In
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-surface-container border border-outline-variant font-mono text-[11px] text-volt">
+                <ShieldCheck className="w-3 h-3" /> {state.library.filter((l) => !l.licenseRevoked).length} Licensed
+              </span>
             </div>
-          ))}
-        </div>
+            <Link
+              to="/library"
+              className="text-xs font-semibold text-cyan hover:text-volt transition-colors duration-120"
+            >
+              Open Full Library
+            </Link>
+          </div>
 
-        <DownloadStrip />
-      </section>
+          {quickLaunchGames.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {quickLaunchGames.map(({ entry, game }) => (
+                <div
+                  key={game.id}
+                  className="flex items-center justify-between gap-2.5 p-2 rounded bg-surface-container border border-outline-variant hover:border-outline transition-colors duration-120"
+                >
+                  <Link
+                    to={`/game/${game.slug}`}
+                    className="flex items-center gap-2.5 min-w-0 flex-1"
+                  >
+                    <img
+                      src={game.coverImage}
+                      alt={game.title}
+                      className="w-11 h-12 rounded-sm object-cover shrink-0 border border-outline-variant"
+                    />
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-sm font-semibold text-on-surface truncate">
+                        {game.title.split(":")[0]}
+                      </span>
+                      <span className="font-mono text-xs text-on-surface-variant tabular-nums">
+                        {entry.playtimeHours.toFixed(1)}h • Licensed
+                      </span>
+                    </div>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => openLicenseModal(game.id)}
+                    title="Verify License & Launch"
+                    aria-label={`Verify license and launch ${game.title}`}
+                    className="w-8 h-8 rounded bg-volt hover:bg-volt-hover text-on-volt flex items-center justify-center shrink-0 transition-colors duration-120"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <DownloadStrip />
+        </section>
+      )}
 
       {/* Featured Game Hero Spotlight */}
       {!searchQuery.trim() && (
@@ -128,13 +192,18 @@ export function StoreHomePage() {
 
           <div className="relative z-10 p-6 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="flex flex-col gap-2 max-w-lg">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[11px] font-semibold uppercase px-2 py-0.5 rounded-sm bg-surface-high text-cyan border border-outline-variant">
-                  Storefront Spotlight
+                  {featuredGame.category}
                 </span>
                 {featuredGame.discountPct > 0 && (
                   <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-sm bg-volt text-on-volt tabular-nums">
                     -{featuredGame.discountPct}%
+                  </span>
+                )}
+                {featuredLicense && (
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-sm bg-volt/15 text-volt border border-volt/50">
+                    <ShieldCheck className="w-3 h-3" /> License Verified
                   </span>
                 )}
               </div>
@@ -161,18 +230,22 @@ export function StoreHomePage() {
                 </span>
               </div>
 
-              {isFeaturedOwned ? (
+              {featuredLicense ? (
                 <button
                   type="button"
-                  onClick={() => navigate("/library")}
-                  className="px-4 py-2.5 rounded bg-volt hover:bg-volt-hover text-on-volt text-sm font-bold transition-colors duration-120"
+                  onClick={() => openLicenseModal(featuredGame.id)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded bg-volt hover:bg-volt-hover text-on-volt text-sm font-bold transition-colors duration-120"
                 >
-                  In Library
+                  <KeyRound className="w-4 h-4" /> Authenticate &amp; Play
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={async () => {
+                    if (!state.authenticated) {
+                      navigate("/login");
+                      return;
+                    }
                     const ok = await addToCart(featuredGame.id, "Standard");
                     if (ok) navigate("/cart");
                   }}
@@ -184,7 +257,13 @@ export function StoreHomePage() {
 
               <button
                 type="button"
-                onClick={() => void toggleWishlist(featuredGame.id)}
+                onClick={() => {
+                  if (!state.authenticated) {
+                    navigate("/login");
+                    return;
+                  }
+                  void toggleWishlist(featuredGame.id);
+                }}
                 className={cn(
                   "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded border text-sm font-semibold transition-colors duration-120",
                   isFeaturedWishlisted
@@ -192,38 +271,56 @@ export function StoreHomePage() {
                     : "bg-surface-high border-outline-variant text-on-surface hover:border-outline"
                 )}
               >
-                <Bookmark className={cn("w-4 h-4", isFeaturedWishlisted && "fill-current")} strokeWidth={1.75} />
-                {isFeaturedWishlisted ? "Wishlisted" : "Add to Wishlist"}
+                <Bookmark
+                  className={cn("w-4 h-4", isFeaturedWishlisted && "fill-current")}
+                  strokeWidth={1.75}
+                />
+                {isFeaturedWishlisted ? "Wishlisted" : "Wishlist"}
               </button>
             </div>
           </div>
         </section>
       )}
 
-      {/* Curated Discovery Shelf */}
+      {/* Quick Category Cards Strip */}
+      <section aria-label="Browse by category" className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-headline font-semibold text-lg text-on-surface">
+            Jelajahi Kategori
+          </h2>
+          <Link
+            to="/categories"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-cyan hover:text-volt"
+          >
+            Semua Filter &amp; Kategori <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {categoriesWithCounts.map((cat) => (
+            <Link
+              key={cat.name}
+              to={`/categories?category=${encodeURIComponent(cat.name)}`}
+              className="p-3 rounded bg-surface-container border border-outline-variant hover:border-volt transition-colors duration-120 flex flex-col justify-between gap-1.5"
+            >
+              <span className="text-xs font-bold text-on-surface truncate">{cat.name}</span>
+              <span className="font-mono text-[11px] text-cyan tabular-nums">
+                {cat.count} {cat.count === 1 ? "title" : "titles"}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Curated Discovery Shelf with Watermelon Sliding Tabs */}
       <section aria-label="Curated storefront discovery" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-on-surface-variant mr-1">Genres:</span>
-            {GENRES.map((genre) => {
-              const active = selectedGenre === genre;
-              return (
-                <button
-                  key={genre}
-                  type="button"
-                  onClick={() => setSelectedGenre(genre)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-sm text-xs font-semibold border transition-colors duration-120",
-                    active
-                      ? "bg-volt text-on-volt border-volt"
-                      : "bg-surface-high text-on-surface border-outline-variant hover:border-volt"
-                  )}
-                >
-                  {genre}
-                </button>
-              );
-            })}
-          </div>
+          <SlidingTabs
+            options={tabOptions}
+            value={selectedCategory}
+            onChange={setSelectedCategory}
+            layoutGroupId="home-category-tabs"
+          />
 
           {searchQuery.trim() && (
             <button
@@ -231,22 +328,26 @@ export function StoreHomePage() {
               onClick={() => setSearchQuery("")}
               className="font-mono text-xs text-cyan hover:text-volt"
             >
-              Clear filter "{searchQuery}"
+              Clear search "{searchQuery}"
             </button>
           )}
         </div>
 
         {discoveryGames.length === 0 ? (
           <div className="p-8 rounded bg-surface-container border border-outline-variant text-center">
-            <p className="text-sm font-semibold text-on-surface">No games match your current filter</p>
+            <p className="text-sm font-semibold text-on-surface">
+              No games match your current filter
+            </p>
             <p className="text-xs text-on-surface-variant mt-1">
-              Try switching genre filters or clearing your search query.
+              Try switching category tabs or open the full Kategori page for advanced filters.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {discoveryGames.map((game) => {
-              const owned = state.library.some((l) => l.gameId === game.id);
+              const license = state.library.find(
+                (l) => l.gameId === game.id && !l.licenseRevoked
+              );
               return (
                 <article
                   key={game.id}
@@ -258,11 +359,21 @@ export function StoreHomePage() {
                   )}
                 >
                   <Link to={`/game/${game.slug}`} className="flex flex-col gap-3 group">
-                    <img
-                      src={game.coverImage}
-                      alt={game.title}
-                      className="h-32 w-full rounded-sm object-cover border border-outline-variant"
-                    />
+                    <div className="relative">
+                      <img
+                        src={game.coverImage}
+                        alt={game.title}
+                        className="h-32 w-full rounded-sm object-cover border border-outline-variant"
+                      />
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-sm bg-surface-lowest/90 border border-outline-variant font-mono text-[10px] text-cyan">
+                        {game.category}
+                      </span>
+                      {license && (
+                        <span className="absolute top-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-surface-lowest/90 border border-volt/60 font-mono text-[10px] text-volt">
+                          <ShieldCheck className="w-3 h-3" /> Owned
+                        </span>
+                      )}
+                    </div>
                     <div className="flex flex-col gap-1">
                       <span
                         className={cn(
@@ -270,32 +381,38 @@ export function StoreHomePage() {
                           game.isWeeklyFree ? "text-volt" : "text-cyan"
                         )}
                       >
-                        {game.badge ?? game.genre}
+                        {game.badge ?? game.category}
                       </span>
-                      <h2 className="text-base font-bold text-on-surface group-hover:text-volt transition-colors duration-120">
+                      <h3 className="text-base font-bold text-on-surface group-hover:text-volt transition-colors duration-120">
                         {game.title}
-                      </h2>
+                      </h3>
                       <p className="text-xs text-on-surface-variant">
                         {game.isWeeklyFree
                           ? `Claim free before ${game.offerEnds}`
-                          : `${game.genre} • ${game.ratingPct}% Positive`}
+                          : `${game.developer} • ${game.ratingPct}% Positive`}
                       </p>
                     </div>
                   </Link>
 
                   {game.isWeeklyFree ? (
-                    owned ? (
+                    license ? (
                       <button
                         type="button"
-                        onClick={() => navigate("/library")}
-                        className="w-full py-2 rounded bg-surface-high border border-outline-variant text-xs font-semibold text-volt inline-flex items-center justify-center gap-1.5"
+                        onClick={() => openLicenseModal(game.id)}
+                        className="w-full py-2 rounded bg-surface-high border border-volt/50 text-xs font-semibold text-volt inline-flex items-center justify-center gap-1.5"
                       >
-                        <Check className="w-3.5 h-3.5" /> Claimed in Library
+                        <Check className="w-3.5 h-3.5" /> Verified in Library
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => void claimFreeGame(game.id)}
+                        onClick={() => {
+                          if (!state.authenticated) {
+                            navigate("/login");
+                            return;
+                          }
+                          void claimFreeGame(game.id);
+                        }}
                         className="w-full py-2 rounded bg-volt hover:bg-volt-hover text-on-volt text-xs font-bold transition-colors duration-120"
                       >
                         Claim Free
@@ -314,18 +431,24 @@ export function StoreHomePage() {
                         </span>
                       </div>
 
-                      {owned ? (
+                      {license ? (
                         <button
                           type="button"
-                          onClick={() => navigate("/library")}
-                          className="px-2.5 py-1 rounded bg-surface-high border border-outline-variant text-xs font-semibold text-cyan"
+                          onClick={() => openLicenseModal(game.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-high border border-volt/50 text-xs font-semibold text-volt hover:bg-volt hover:text-on-volt transition-colors"
                         >
-                          Owned
+                          <KeyRound className="w-3 h-3" /> Auth &amp; Play
                         </button>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => void addToCart(game.id, "Standard")}
+                          onClick={() => {
+                            if (!state.authenticated) {
+                              navigate("/login");
+                              return;
+                            }
+                            void addToCart(game.id, "Standard");
+                          }}
                           className="px-2.5 py-1 rounded bg-surface-high border border-outline-variant hover:border-volt text-xs font-semibold text-on-surface transition-colors duration-120"
                         >
                           Add to Cart

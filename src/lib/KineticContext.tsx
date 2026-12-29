@@ -7,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { KineticState, OrderRecord } from "./types";
+import type {
+  KineticClientState,
+  LicenseVerificationResult,
+  OrderRecord,
+} from "./types";
 
 export interface ToastMessage {
   id: string;
@@ -17,17 +21,28 @@ export interface ToastMessage {
 }
 
 interface KineticContextValue {
-  state: KineticState | null;
+  state: KineticClientState | null;
   loading: boolean;
   error: string | null;
   storageEngine: string;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   runningGameId: string | null;
+  licenseModalGameId: string | null;
+  openLicenseModal: (gameId: string) => void;
+  closeLicenseModal: () => void;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   pushToast: (toast: Omit<ToastMessage, "id">) => void;
   refresh: () => Promise<void>;
+  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; role?: string }>;
+  register: (
+    email: string,
+    handle: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => Promise<void>;
+  verifyLicense: (gameId: string) => Promise<LicenseVerificationResult | null>;
   addToCart: (gameId: string, edition?: "Standard" | "Deluxe") => Promise<boolean>;
   removeFromCart: (gameId: string, moveToWishlist?: boolean) => Promise<void>;
   toggleWishlist: (gameId: string) => Promise<void>;
@@ -35,7 +50,7 @@ interface KineticContextValue {
   installGame: (gameId: string) => Promise<void>;
   uninstallGame: (gameId: string) => Promise<void>;
   toggleFavorite: (gameId: string) => Promise<void>;
-  launchGame: (gameId: string) => Promise<void>;
+  launchGame: (gameId: string) => Promise<boolean>;
   stopRunningGame: () => void;
   toggleDownload: (id?: string) => Promise<void>;
   submitReview: (gameId: string, recommended: boolean, body: string) => Promise<boolean>;
@@ -49,12 +64,13 @@ interface KineticContextValue {
 const KineticContext = createContext<KineticContextValue | null>(null);
 
 export function KineticProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<KineticState | null>(null);
+  const [state, setState] = useState<KineticClientState | null>(null);
   const [storageEngine, setStorageEngine] = useState<string>("loading");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [runningGameId, setRunningGameId] = useState<string | null>(null);
+  const [licenseModalGameId, setLicenseModalGameId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const dismissToast = useCallback((id: string) => {
@@ -72,13 +88,13 @@ export function KineticProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       setError(null);
-      const res = await fetch("/api/bootstrap");
+      const res = await fetch("/api/bootstrap", { credentials: "same-origin" });
       if (!res.ok) throw new Error(`Bootstrap failed (${res.status})`);
-      const data = (await res.json()) as KineticState & { storageEngine?: string };
+      const data = (await res.json()) as KineticClientState;
       setState(data);
-      setStorageEngine(data.storageEngine ?? "blobs");
+      setStorageEngine(data.storageEngine ?? "postgres");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load KINETIC client state");
+      setError(err instanceof Error ? err.message : "Failed to load ARCA client state");
     } finally {
       setLoading(false);
     }
@@ -88,7 +104,6 @@ export function KineticProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
-  // Subtle live progress tick for active download in UI (visual telemetry)
   useEffect(() => {
     const timer = window.setInterval(() => {
       setState((prev) => {
@@ -105,7 +120,8 @@ export function KineticProvider({ children }: { children: ReactNode }) {
                   ...d,
                   downloadedGb: nextGb,
                   status: nextStatus,
-                  speedMbps: nextStatus === "completed" ? 0 : Number((81.5 + Math.random() * 6.2).toFixed(1)),
+                  speedMbps:
+                    nextStatus === "completed" ? 0 : Number((81.5 + Math.random() * 6.2).toFixed(1)),
                 }
               : d
           ),
@@ -115,16 +131,112 @@ export function KineticProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer);
   }, []);
 
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        state?: KineticClientState;
+      };
+      if (!res.ok || !data.state) {
+        return { ok: false, error: data.error ?? "Sign in failed." };
+      }
+      setState(data.state);
+      pushToast({
+        title: `Signed in as ${data.state.profile?.handle}`,
+        detail:
+          data.state.profile?.role === "admin"
+            ? "Admin Console privileges unlocked"
+            : "Game licenses synced",
+        tone: "volt",
+      });
+      return { ok: true, role: data.state.profile?.role };
+    },
+    [pushToast]
+  );
+
+  const register = useCallback(
+    async (email: string, handle: string, password: string) => {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, handle, password }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        state?: KineticClientState;
+      };
+      if (!res.ok || !data.state) {
+        return { ok: false, error: data.error ?? "Registration failed." };
+      }
+      setState(data.state);
+      pushToast({
+        title: `Account created: ${data.state.profile?.handle}`,
+        detail: "$100.00 welcome credit added to ARCA Wallet",
+        tone: "volt",
+      });
+      return { ok: true };
+    },
+    [pushToast]
+  );
+
+  const logout = useCallback(async () => {
+    const res = await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    const data = (await res.json()) as { state?: KineticClientState };
+    setRunningGameId(null);
+    if (data.state) {
+      setState(data.state);
+    } else {
+      await refresh();
+    }
+    pushToast({ title: "Signed out", detail: "Browsing in Guest mode", tone: "cyan" });
+  }, [pushToast, refresh]);
+
+  const verifyLicense = useCallback(async (gameId: string) => {
+    try {
+      const res = await fetch("/api/licenses/verify", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ gameId }),
+      });
+      const data = (await res.json()) as LicenseVerificationResult;
+      return data;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const addToCart = useCallback(
     async (gameId: string, edition: "Standard" | "Deluxe" = "Standard") => {
       const res = await fetch("/api/cart", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ gameId, edition }),
       });
-      const data = (await res.json()) as { cart?: KineticState["cart"]; message?: string; error?: string };
+      const data = (await res.json()) as {
+        cart?: KineticClientState["cart"];
+        message?: string;
+        error?: string;
+      };
       if (!res.ok) {
-        pushToast({ title: "Cart update failed", detail: data.error, tone: "error" });
+        pushToast({
+          title: res.status === 401 ? "Sign in required" : "Cart update failed",
+          detail: data.error,
+          tone: "error",
+        });
         return false;
       }
       setState((prev) => (prev && data.cart ? { ...prev, cart: data.cart } : prev));
@@ -138,10 +250,14 @@ export function KineticProvider({ children }: { children: ReactNode }) {
     async (gameId: string, moveToWishlist = false) => {
       const res = await fetch("/api/cart", {
         method: "DELETE",
+        credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ gameId, moveToWishlist }),
       });
-      const data = (await res.json()) as { cart?: KineticState["cart"]; wishlist?: string[] };
+      const data = (await res.json()) as {
+        cart?: KineticClientState["cart"];
+        wishlist?: string[];
+      };
       if (res.ok) {
         setState((prev) =>
           prev
@@ -165,44 +281,61 @@ export function KineticProvider({ children }: { children: ReactNode }) {
     async (gameId: string) => {
       const res = await fetch("/api/wishlist", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ gameId }),
       });
       const data = (await res.json()) as {
         wishlist?: string[];
         wishlisted?: boolean;
-        activities?: KineticState["activities"];
+        activities?: KineticClientState["activities"];
+        error?: string;
       };
-      if (res.ok) {
-        setState((prev) =>
-          prev
-            ? {
-                ...prev,
-                wishlist: data.wishlist ?? prev.wishlist,
-                activities: data.activities ?? prev.activities,
-              }
-            : prev
-        );
+      if (!res.ok) {
         pushToast({
-          title: data.wishlisted ? "Saved to Wishlist" : "Removed from Wishlist",
-          tone: data.wishlisted ? "volt" : "cyan",
+          title: res.status === 401 ? "Sign in required" : "Wishlist error",
+          detail: data.error,
+          tone: "error",
         });
+        return;
       }
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              wishlist: data.wishlist ?? prev.wishlist,
+              activities: data.activities ?? prev.activities,
+            }
+          : prev
+      );
+      pushToast({
+        title: data.wishlisted ? "Saved to Wishlist" : "Removed from Wishlist",
+        tone: data.wishlisted ? "volt" : "cyan",
+      });
     },
     [pushToast]
   );
 
   const runLibraryAction = useCallback(
-    async (action: "claim" | "install" | "uninstall" | "launch" | "favorite", gameId: string, label: string) => {
+    async (
+      action: "claim" | "install" | "uninstall" | "launch" | "favorite",
+      gameId: string,
+      label: string
+    ) => {
       const res = await fetch("/api/library", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action, gameId }),
       });
-      const data = (await res.json()) as Partial<KineticState> & { error?: string };
+      const data = (await res.json()) as Partial<KineticClientState> & { error?: string };
       if (!res.ok) {
-        pushToast({ title: "Library error", detail: data.error, tone: "error" });
-        return;
+        pushToast({
+          title: res.status === 401 ? "Sign in required" : "License / Library error",
+          detail: data.error,
+          tone: "error",
+        });
+        return false;
       }
       setState((prev) =>
         prev
@@ -219,63 +352,71 @@ export function KineticProvider({ children }: { children: ReactNode }) {
         setRunningGameId(gameId);
       }
       pushToast({ title: label, tone: action === "uninstall" ? "cyan" : "volt" });
+      return true;
     },
     [pushToast]
   );
 
   const claimFreeGame = useCallback(
-    (gameId: string) => runLibraryAction("claim", gameId, "Claimed permanently to Library"),
+    async (gameId: string) => {
+      await runLibraryAction("claim", gameId, "Claimed permanently • License key issued");
+    },
     [runLibraryAction]
   );
 
   const installGame = useCallback(
-    (gameId: string) => runLibraryAction("install", gameId, "Installed to NVMe Library"),
+    async (gameId: string) => {
+      await runLibraryAction("install", gameId, "Installed to NVMe Library");
+    },
     [runLibraryAction]
   );
 
   const uninstallGame = useCallback(
-    (gameId: string) => runLibraryAction("uninstall", gameId, "Uninstalled — disk space freed"),
+    async (gameId: string) => {
+      await runLibraryAction("uninstall", gameId, "Uninstalled — disk space freed");
+    },
     [runLibraryAction]
   );
 
   const toggleFavorite = useCallback(
-    (gameId: string) => runLibraryAction("favorite", gameId, "Updated Favorites"),
+    async (gameId: string) => {
+      await runLibraryAction("favorite", gameId, "Updated Favorites");
+    },
     [runLibraryAction]
   );
 
   const launchGame = useCallback(
-    (gameId: string) => runLibraryAction("launch", gameId, "Launching via KINETIC Runtime"),
+    (gameId: string) => runLibraryAction("launch", gameId, "License authenticated • Launching"),
     [runLibraryAction]
   );
 
   const stopRunningGame = useCallback(() => {
     setRunningGameId(null);
-    pushToast({ title: "Session ended", detail: "Cloud saves synced to KINETIC Cloud", tone: "cyan" });
+    pushToast({ title: "Session ended", detail: "Cloud saves synced to ARCA Cloud", tone: "cyan" });
   }, [pushToast]);
 
-  const toggleDownload = useCallback(
-    async (id?: string) => {
-      const res = await fetch("/api/downloads", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id, action: "toggle" }),
-      });
-      const data = (await res.json()) as { downloads?: KineticState["downloads"] };
-      if (res.ok && data.downloads) {
-        setState((prev) => (prev ? { ...prev, downloads: data.downloads! } : prev));
-      }
-    },
-    []
-  );
+  const toggleDownload = useCallback(async (id?: string) => {
+    const res = await fetch("/api/downloads", {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, action: "toggle" }),
+    });
+    const data = (await res.json()) as { downloads?: KineticClientState["downloads"] };
+    if (res.ok && data.downloads) {
+      setState((prev) => (prev ? { ...prev, downloads: data.downloads! } : prev));
+    }
+  }, []);
 
   const submitReview = useCallback(
     async (gameId: string, recommended: boolean, body: string) => {
       const res = await fetch("/api/reviews", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ gameId, recommended, body }),
       });
-      const data = (await res.json()) as Partial<KineticState> & { error?: string };
+      const data = (await res.json()) as Partial<KineticClientState> & { error?: string };
       if (!res.ok) {
         pushToast({ title: "Could not post review", detail: data.error, tone: "error" });
         return false;
@@ -290,22 +431,34 @@ export function KineticProvider({ children }: { children: ReactNode }) {
             }
           : prev
       );
-      pushToast({ title: "Review published", detail: "Posted as Kaelen_V", tone: "volt" });
+      pushToast({ title: "Review published", detail: "Verified account review saved", tone: "volt" });
       return true;
     },
     [pushToast]
   );
 
   const checkout = useCallback(
-    async (payload: { paymentMethod: string; promoCode?: string; giftRecipient?: string | null }) => {
+    async (payload: {
+      paymentMethod: string;
+      promoCode?: string;
+      giftRecipient?: string | null;
+    }) => {
       const res = await fetch("/api/checkout", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as Partial<KineticState> & { order?: OrderRecord; error?: string };
+      const data = (await res.json()) as Partial<KineticClientState> & {
+        order?: OrderRecord;
+        error?: string;
+      };
       if (!res.ok || !data.order) {
-        pushToast({ title: "Checkout failed", detail: data.error ?? "Unable to process order", tone: "error" });
+        pushToast({
+          title: res.status === 401 ? "Sign in required" : "Checkout failed",
+          detail: data.error ?? "Unable to process order",
+          tone: "error",
+        });
         return null;
       }
       setState((prev) =>
@@ -323,7 +476,7 @@ export function KineticProvider({ children }: { children: ReactNode }) {
       );
       pushToast({
         title: payload.giftRecipient ? `Gift sent to ${payload.giftRecipient}` : "Purchase complete",
-        detail: `Order ${data.order.id} confirmed`,
+        detail: `Order ${data.order.id} • Game licenses issued`,
         tone: "volt",
       });
       return data.order;
@@ -340,10 +493,17 @@ export function KineticProvider({ children }: { children: ReactNode }) {
       searchQuery,
       setSearchQuery,
       runningGameId,
+      licenseModalGameId,
+      openLicenseModal: (gameId: string) => setLicenseModalGameId(gameId),
+      closeLicenseModal: () => setLicenseModalGameId(null),
       toasts,
       dismissToast,
       pushToast,
       refresh,
+      login,
+      register,
+      logout,
+      verifyLicense,
       addToCart,
       removeFromCart,
       toggleWishlist,
@@ -364,10 +524,15 @@ export function KineticProvider({ children }: { children: ReactNode }) {
       storageEngine,
       searchQuery,
       runningGameId,
+      licenseModalGameId,
       toasts,
       dismissToast,
       pushToast,
       refresh,
+      login,
+      register,
+      logout,
+      verifyLicense,
       addToCart,
       removeFromCart,
       toggleWishlist,

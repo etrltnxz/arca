@@ -1,3 +1,5 @@
+export type UserRole = "user" | "admin";
+
 export interface SystemSpecs {
   cpu: string;
   ram: string;
@@ -11,6 +13,7 @@ export interface Game {
   title: string;
   developer: string;
   genre: string;
+  category: string;
   tags: string[];
   tagline: string;
   description: string;
@@ -45,6 +48,9 @@ export interface LibraryEntry {
   achievementsUnlocked: number;
   achievementsTotal: number;
   ownedEdition: "Standard" | "Deluxe";
+  licenseKey: string;
+  licenseRevoked?: boolean;
+  acquiredAt: string;
 }
 
 export interface CartItem {
@@ -96,6 +102,8 @@ export interface ActivityItem {
 
 export interface OrderRecord {
   id: string;
+  userId: string;
+  userHandle: string;
   items: { gameId: string; title: string; edition: "Standard" | "Deluxe"; priceCents: number }[];
   promoCode: string | null;
   giftRecipient: string | null;
@@ -117,9 +125,22 @@ export interface NewsPost {
   readTime: string;
 }
 
+export interface LicenseAuditEntry {
+  id: string;
+  userId: string;
+  userHandle: string;
+  gameId: string;
+  gameTitle: string;
+  licenseKey: string | null;
+  outcome: "VERIFIED" | "DENIED_UNOWNED" | "DENIED_REVOKED" | "GRANTED_BY_ADMIN" | "REVOKED_BY_ADMIN";
+  timestamp: string;
+}
+
 export interface UserProfile {
   id: string;
+  email: string;
   handle: string;
+  role: UserRole;
   level: number;
   status: string;
   avatarUrl: string;
@@ -128,8 +149,48 @@ export interface UserProfile {
   storageTotalGb: number;
 }
 
-export interface KineticState {
-  profile: UserProfile;
+export interface StoredUserRecord extends UserProfile {
+  passwordHash: string;
+  library: LibraryEntry[];
+  cart: CartItem[];
+  wishlist: string[];
+  createdAt: string;
+}
+
+export interface PublicUserSummary extends UserProfile {
+  library: LibraryEntry[];
+  ownedCount: number;
+  createdAt: string;
+}
+
+export interface LicenseVerificationResult {
+  verified: boolean;
+  reason?: "UNAUTHENTICATED" | "NO_LICENSE" | "LICENSE_REVOKED" | "SIGNATURE_MISMATCH";
+  gameId: string;
+  gameTitle: string;
+  ownerHandle?: string;
+  edition?: "Standard" | "Deluxe";
+  licenseKey?: string;
+  signature?: string;
+  offlineToken?: string;
+  verifiedAt: string;
+}
+
+export interface KineticDbState {
+  users: StoredUserRecord[];
+  games: Game[];
+  friends: Friend[];
+  downloads: DownloadItem[];
+  reviews: Review[];
+  activities: ActivityItem[];
+  orders: OrderRecord[];
+  news: NewsPost[];
+  licenseAudit: LicenseAuditEntry[];
+}
+
+export interface KineticClientState {
+  authenticated: boolean;
+  profile: UserProfile | null;
   games: Game[];
   library: LibraryEntry[];
   cart: CartItem[];
@@ -140,4 +201,5 @@ export interface KineticState {
   activities: ActivityItem[];
   orders: OrderRecord[];
   news: NewsPost[];
+  storageEngine?: string;
 }

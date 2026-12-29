@@ -1,12 +1,23 @@
-import type { Config } from "@netlify/functions";
-import { jsonResponse, loadState, saveState } from "../lib/store";
+import type { Config, Context } from "@netlify/functions";
+import { extractSession } from "../lib/auth";
+import { jsonResponse, loadDb, saveDb } from "../lib/store";
 
-export default async (req: Request) => {
+export default async (req: Request, context: Context) => {
   if (req.method !== "POST") {
     return jsonResponse({ error: "Method not allowed" }, 405);
   }
 
-  const { state } = await loadState();
+  const session = extractSession(req, context);
+  if (!session) {
+    return jsonResponse({ error: "Please sign in to publish a review." }, 401);
+  }
+
+  const { db } = await loadDb();
+  const user = db.users.find((u) => u.id === session.uid);
+  if (!user) {
+    return jsonResponse({ error: "Account not found." }, 401);
+  }
+
   const body = (await req.json().catch(() => ({}))) as {
     gameId?: string;
     recommended?: boolean;
@@ -17,38 +28,41 @@ export default async (req: Request) => {
     return jsonResponse({ error: "gameId and review text are required" }, 400);
   }
 
-  const game = state.games.find((g) => g.id === body.gameId);
+  const game = db.games.find((g) => g.id === body.gameId);
   if (!game) {
     return jsonResponse({ error: "Game not found" }, 404);
   }
 
-  const lib = state.library.find((l) => l.gameId === game.id);
+  const lib = user.library.find((l) => l.gameId === game.id);
   const review = {
     id: `rev-${Date.now()}`,
     gameId: game.id,
-    author: state.profile.handle,
+    author: user.handle,
     hoursPlayed: lib?.playtimeHours ?? 1.2,
     recommended: body.recommended !== false,
     body: body.body.trim().slice(0, 600),
     createdAt: "Just now",
   };
 
-  state.reviews.unshift(review);
+  db.reviews.unshift(review);
   game.reviewCount += 1;
 
-  state.activities.unshift({
+  db.activities.unshift({
     id: `act-${Date.now()}`,
-    actor: state.profile.handle,
+    actor: user.handle,
     verb: "reviewed",
     highlight: game.title,
     context: review.recommended ? "• Recommended" : "• Not Recommended",
     accent: "cyan",
     timeAgo: "Just now",
   });
-  state.activities = state.activities.slice(0, 8);
+  db.activities = db.activities.slice(0, 10);
 
-  await saveState(state);
-  return jsonResponse({ review, reviews: state.reviews, games: state.games, activities: state.activities }, 201);
+  await saveDb(db);
+  return jsonResponse(
+    { review, reviews: db.reviews, games: db.games, activities: db.activities },
+    201
+  );
 };
 
 export const config: Config = {

@@ -1,18 +1,29 @@
-import type { Config } from "@netlify/functions";
-import { jsonResponse, loadState, saveState } from "../lib/store";
+import type { Config, Context } from "@netlify/functions";
+import { extractSession, generateLicenseKey } from "../lib/auth";
+import { jsonResponse, loadDb, saveDb, toProfile } from "../lib/store";
 
 const PROMO_CODES: Record<string, number> = {
-  KINETIC10: 0.1,
+  ARCA10: 0.1,
   VOLT20: 0.2,
 };
 
-export default async (req: Request) => {
+export default async (req: Request, context: Context) => {
   if (req.method !== "POST") {
     return jsonResponse({ error: "Method not allowed" }, 405);
   }
 
-  const { state } = await loadState();
-  if (state.cart.length === 0) {
+  const session = extractSession(req, context);
+  if (!session) {
+    return jsonResponse({ error: "Please sign in to complete checkout." }, 401);
+  }
+
+  const { db } = await loadDb();
+  const user = db.users.find((u) => u.id === session.uid);
+  if (!user) {
+    return jsonResponse({ error: "Account not found." }, 401);
+  }
+
+  if (user.cart.length === 0) {
     return jsonResponse({ error: "Your cart is empty" }, 400);
   }
 
@@ -22,16 +33,21 @@ export default async (req: Request) => {
     giftRecipient?: string | null;
   };
 
-  const paymentMethod = body.paymentMethod || "KINETIC Wallet";
+  const paymentMethod = body.paymentMethod || "ARCA Wallet";
   const normalizedPromo = (body.promoCode ?? "").trim().toUpperCase();
   const promoRate = PROMO_CODES[normalizedPromo] ?? 0;
 
   let retailSubtotal = 0;
   let saleSubtotal = 0;
-  const lineItems: { gameId: string; title: string; edition: "Standard" | "Deluxe"; priceCents: number }[] = [];
+  const lineItems: {
+    gameId: string;
+    title: string;
+    edition: "Standard" | "Deluxe";
+    priceCents: number;
+  }[] = [];
 
-  for (const item of state.cart) {
-    const game = state.games.find((g) => g.id === item.gameId);
+  for (const item of user.cart) {
+    const game = db.games.find((g) => g.id === item.gameId);
     if (!game) continue;
     const retail = item.edition === "Deluxe" ? game.retailCents + 1500 : game.retailCents;
     const price = item.edition === "Deluxe" ? game.deluxeCents : game.saleCents;
@@ -49,47 +65,60 @@ export default async (req: Request) => {
   const totalCents = Math.max(0, saleSubtotal - promoDiscount);
   const totalDiscount = retailSubtotal - totalCents;
 
-  if (paymentMethod === "KINETIC Wallet" && state.profile.walletCents < totalCents) {
+  if (paymentMethod === "ARCA Wallet" && user.walletCents < totalCents) {
     return jsonResponse(
       {
-        error: `Insufficient KINETIC Wallet balance ($${(state.profile.walletCents / 100).toFixed(2)} available). Select Visa or PayPal to complete checkout.`,
+        error: `Insufficient ARCA Wallet balance ($${(user.walletCents / 100).toFixed(
+          2
+        )} available). Select Visa or PayPal to complete checkout.`,
       },
       400
     );
   }
 
-  if (paymentMethod === "KINETIC Wallet") {
-    state.profile.walletCents -= totalCents;
+  if (paymentMethod === "ARCA Wallet") {
+    user.walletCents -= totalCents;
   }
 
   const giftRecipient = body.giftRecipient?.trim() || null;
+  const now = new Date().toISOString();
 
-  // Add purchased games to user library (unless gifted)
-  if (!giftRecipient) {
+  // Issue license keys to buyer (or matching recipient user account if gifted)
+  const recipientUser = giftRecipient
+    ? db.users.find((u) => u.handle.toLowerCase() === giftRecipient.toLowerCase()) ?? null
+    : user;
+
+  if (recipientUser) {
     for (const item of lineItems) {
-      const existing = state.library.find((l) => l.gameId === item.gameId);
+      const existing = recipientUser.library.find((l) => l.gameId === item.gameId);
       if (!existing) {
-        state.library.unshift({
+        recipientUser.library.unshift({
           gameId: item.gameId,
           installed: false,
           favorite: false,
-          collection: "Recent Purchases",
+          collection: giftRecipient ? `Gift from ${user.handle}` : "Recent Purchases",
           playtimeHours: 0,
           lastPlayed: "Never",
           cloudSync: "Up to date",
           achievementsUnlocked: 0,
           achievementsTotal: 40,
           ownedEdition: item.edition,
+          licenseKey: generateLicenseKey(recipientUser.id, item.gameId),
+          licenseRevoked: false,
+          acquiredAt: now,
         });
       } else {
         existing.ownedEdition = item.edition;
+        existing.licenseRevoked = false;
       }
-      state.wishlist = state.wishlist.filter((id) => id !== item.gameId);
+      recipientUser.wishlist = recipientUser.wishlist.filter((id) => id !== item.gameId);
     }
   }
 
   const order = {
-    id: `KIN-${Math.floor(100000 + Math.random() * 900000)}`,
+    id: `ARC-${Math.floor(100000 + Math.random() * 900000)}`,
+    userId: user.id,
+    userHandle: user.handle,
     items: lineItems,
     promoCode: promoRate > 0 ? normalizedPromo : null,
     giftRecipient,
@@ -97,32 +126,32 @@ export default async (req: Request) => {
     subtotalCents: retailSubtotal,
     discountCents: totalDiscount,
     totalCents,
-    createdAt: new Date().toISOString(),
+    createdAt: now,
   };
 
-  state.orders.unshift(order);
-  state.cart = [];
+  db.orders.unshift(order);
+  user.cart = [];
 
-  state.activities.unshift({
+  db.activities.unshift({
     id: `act-${Date.now()}`,
-    actor: state.profile.handle,
+    actor: user.handle,
     verb: giftRecipient ? `gifted ${lineItems.map((i) => i.title).join(", ")} to` : "acquired",
     highlight: giftRecipient ? giftRecipient : lineItems.map((i) => i.title).join(", "),
-    context: giftRecipient ? "" : "via KINETIC Store",
+    context: giftRecipient ? "" : "via ARCA Store",
     accent: "volt",
     timeAgo: "Just now",
   });
-  state.activities = state.activities.slice(0, 8);
+  db.activities = db.activities.slice(0, 10);
 
-  await saveState(state);
+  await saveDb(db);
   return jsonResponse({
     order,
-    profile: state.profile,
-    library: state.library,
-    cart: state.cart,
-    wishlist: state.wishlist,
-    activities: state.activities,
-    orders: state.orders,
+    profile: toProfile(user),
+    library: user.library,
+    cart: user.cart,
+    wishlist: user.wishlist,
+    activities: db.activities,
+    orders: db.orders.filter((o) => o.userId === user.id),
   });
 };
 

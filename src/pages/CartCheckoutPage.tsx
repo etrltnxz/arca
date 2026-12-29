@@ -1,4 +1,4 @@
-import { CheckCircle2, Gift, Plus, Tag } from "lucide-react";
+import { CheckCircle2, Gift, Lock, Plus, Tag } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useKinetic } from "../lib/KineticContext";
@@ -6,7 +6,7 @@ import type { OrderRecord } from "../lib/types";
 import { cn, formatPrice } from "../lib/format";
 
 const PROMO_RATES: Record<string, number> = {
-  KINETIC10: 0.1,
+  ARCA10: 0.1,
   VOLT20: 0.2,
 };
 
@@ -16,7 +16,7 @@ export function CartCheckoutPage() {
 
   const [isGift, setIsGift] = useState(false);
   const [giftRecipient, setGiftRecipient] = useState("Mina_K");
-  const [paymentMethod, setPaymentMethod] = useState("KINETIC Wallet");
+  const [paymentMethod, setPaymentMethod] = useState("ARCA Wallet");
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
@@ -43,6 +43,27 @@ export function CartCheckoutPage() {
 
   if (!state) return null;
 
+  if (!state.authenticated || !state.profile) {
+    return (
+      <div className="max-w-lg mx-auto my-8 p-6 rounded bg-surface-container border border-outline-variant text-center flex flex-col items-center gap-3">
+        <Lock className="w-8 h-8 text-volt" strokeWidth={1.75} />
+        <h1 className="font-headline font-bold text-xl text-on-surface">
+          Sign In to Complete Checkout
+        </h1>
+        <p className="text-xs text-on-surface-variant max-w-sm">
+          Sign in with your ARCA account to manage your cart, redeem promo codes (ARCA10 / VOLT20),
+          and receive verified game license keys instantly.
+        </p>
+        <Link
+          to="/login"
+          className="mt-2 px-5 py-2.5 rounded bg-volt hover:bg-volt-hover text-on-volt text-xs font-bold"
+        >
+          Sign In Now
+        </Link>
+      </div>
+    );
+  }
+
   const retailSubtotal = cartRows.reduce((sum, r) => sum + r.retail, 0);
   const saleSubtotal = cartRows.reduce((sum, r) => sum + r.price, 0);
   const promoRate = appliedPromo ? PROMO_RATES[appliedPromo] ?? 0 : 0;
@@ -62,7 +83,7 @@ export function CartCheckoutPage() {
     } else {
       pushToast({
         title: "Invalid promo code",
-        detail: "Try KINETIC10 or VOLT20",
+        detail: "Try ARCA10 or VOLT20",
         tone: "error",
       });
     }
@@ -92,8 +113,8 @@ export function CartCheckoutPage() {
             </h1>
             <p className="text-xs text-on-surface-variant">
               {completedOrder.giftRecipient
-                ? `Digital keys delivered to ${completedOrder.giftRecipient} on KINETIC.`
-                : "Your titles have been added to your KINETIC Library and are ready to install."}
+                ? `Digital license keys delivered to ${completedOrder.giftRecipient} on ARCA.`
+                : "Verified game licenses have been issued to your ARCA Library."}
             </p>
           </div>
         </div>
@@ -102,7 +123,8 @@ export function CartCheckoutPage() {
           {completedOrder.items.map((item) => (
             <div key={`${item.gameId}-${item.edition}`} className="flex justify-between text-sm">
               <span className="text-on-surface font-medium">
-                {item.title} <span className="text-on-surface-variant text-xs">({item.edition})</span>
+                {item.title}{" "}
+                <span className="text-on-surface-variant text-xs">({item.edition})</span>
               </span>
               <span className="font-mono text-on-surface tabular-nums">
                 {formatPrice(item.priceCents)}
@@ -123,7 +145,7 @@ export function CartCheckoutPage() {
             onClick={() => navigate("/library")}
             className="px-5 py-2.5 rounded bg-volt hover:bg-volt-hover text-on-volt text-sm font-bold"
           >
-            Open Library
+            Open Library &amp; Keys
           </button>
           <button
             type="button"
@@ -133,7 +155,7 @@ export function CartCheckoutPage() {
             }}
             className="px-4 py-2.5 rounded bg-surface-high border border-outline-variant text-sm font-semibold text-on-surface"
           >
-            Back to Storefront
+            Back to Beranda
           </button>
         </div>
       </div>
@@ -155,18 +177,17 @@ export function CartCheckoutPage() {
         <div className="p-10 rounded bg-surface-container border border-outline-variant text-center flex flex-col items-center gap-3">
           <p className="text-base font-semibold text-on-surface">Your cart is empty</p>
           <p className="text-xs text-on-surface-variant max-w-md">
-            Explore current deals or claim this week's free title on the KINETIC storefront.
+            Explore current deals or filter titles by category to add games to your cart.
           </p>
           <Link
-            to="/"
+            to="/categories"
             className="mt-1 px-5 py-2 rounded bg-volt hover:bg-volt-hover text-on-volt text-xs font-bold"
           >
-            Browse Storefront
+            Browse Categories
           </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Items, Gift, Payment */}
           <div className="lg:col-span-7 flex flex-col gap-4">
             {cartRows.map(({ item, game, retail, price }) => (
               <div
@@ -189,7 +210,7 @@ export function CartCheckoutPage() {
                       {game.title}
                     </Link>
                     <span className="text-xs text-on-surface-variant">
-                      {item.edition} Edition • Digital Key
+                      {item.edition} Edition • Digital License Key
                     </span>
                     <div className="flex items-center gap-3 pt-0.5 text-xs font-semibold">
                       <button
@@ -230,7 +251,6 @@ export function CartCheckoutPage() {
               </div>
             ))}
 
-            {/* Gift to a Friend */}
             <div className="p-4 rounded bg-surface-low border border-outline-variant flex flex-col gap-3">
               <label className="flex items-center justify-between gap-3 cursor-pointer">
                 <div className="flex items-center gap-3">
@@ -243,7 +263,7 @@ export function CartCheckoutPage() {
                   <div>
                     <div className="text-sm font-semibold text-on-surface">Gift to a Friend</div>
                     <div className="text-xs text-on-surface-variant">
-                      Send this order directly to a player on your KINETIC friends list.
+                      Issue verified game license keys directly to a player on your friends list.
                     </div>
                   </div>
                 </div>
@@ -268,17 +288,16 @@ export function CartCheckoutPage() {
               )}
             </div>
 
-            {/* Payment Method */}
             <div className="flex flex-col gap-3">
               <h2 className="font-headline font-semibold text-lg text-on-surface">Payment Method</h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
                   {
-                    id: "KINETIC Wallet",
+                    id: "ARCA Wallet",
                     sub: `${formatPrice(state.profile.walletCents)} available`,
                   },
                   { id: "Visa •••• 4242", sub: "Exp 09/28" },
-                  { id: "PayPal", sub: "kaelen@kinetic.gg" },
+                  { id: "PayPal", sub: state.profile.email },
                 ].map((m) => {
                   const selected = paymentMethod === m.id;
                   return (
@@ -302,7 +321,7 @@ export function CartCheckoutPage() {
                       </div>
                       <div
                         className={cn(
-                          "font-mono text-xs mt-1 tabular-nums",
+                          "font-mono text-xs mt-1 tabular-nums truncate",
                           selected ? "text-volt" : "text-on-surface-variant"
                         )}
                       >
@@ -315,7 +334,6 @@ export function CartCheckoutPage() {
             </div>
           </div>
 
-          {/* Right Column: Order Summary */}
           <div className="lg:col-span-5 rounded bg-surface-container border border-outline-variant p-5 flex flex-col gap-4">
             <h2 className="font-headline font-semibold text-lg text-on-surface">Order Summary</h2>
 
@@ -373,13 +391,12 @@ export function CartCheckoutPage() {
               onClick={() => void handleCompletePurchase()}
               className="w-full py-3 rounded bg-volt hover:bg-volt-hover disabled:opacity-50 text-on-volt text-sm font-bold transition-colors duration-120"
             >
-              {processing ? "Processing Transaction..." : "Complete Purchase"}
+              {processing ? "Issuing Licenses..." : "Complete Purchase"}
             </button>
           </div>
         </div>
       )}
 
-      {/* Cross-sell Row */}
       {crossSellGames.length > 0 && (
         <section className="flex flex-col gap-3 border-t border-outline-variant pt-5">
           <h2 className="font-headline font-semibold text-lg text-on-surface">

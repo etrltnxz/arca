@@ -1,11 +1,11 @@
 import type { Config } from "@netlify/functions";
-import { jsonResponse, loadState, saveState } from "../lib/store";
+import { jsonResponse, loadDb, saveDb } from "../lib/store";
 
 export default async (req: Request) => {
-  const { state } = await loadState();
+  const { db } = await loadDb();
 
   if (req.method === "GET") {
-    return jsonResponse({ downloads: state.downloads });
+    return jsonResponse({ downloads: db.downloads });
   }
 
   if (req.method !== "PATCH") {
@@ -17,7 +17,7 @@ export default async (req: Request) => {
     action?: "toggle" | "step";
   };
 
-  const target = state.downloads.find((d) => d.id === body.id) ?? state.downloads[0];
+  const target = db.downloads.find((d) => d.id === body.id) ?? db.downloads[0];
   if (!target) {
     return jsonResponse({ error: "No active download found" }, 404);
   }
@@ -38,8 +38,8 @@ export default async (req: Request) => {
     }
   }
 
-  await saveState(state);
-  return jsonResponse({ downloads: state.downloads });
+  await saveDb(db);
+  return jsonResponse({ downloads: db.downloads });
 };
 
 export const config: Config = {

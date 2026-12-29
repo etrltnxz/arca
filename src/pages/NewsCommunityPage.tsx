@@ -1,6 +1,7 @@
 import { ArrowUpRight, Clock } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { SlidingTabs } from "../components/WatermelonUI";
 import { useKinetic } from "../lib/KineticContext";
 import { cn } from "../lib/format";
 
@@ -27,23 +28,12 @@ export function NewsCommunityPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={cn(
-                "px-3 py-1.5 rounded-sm text-xs font-semibold border transition-colors duration-120",
-                category === cat
-                  ? "bg-volt text-on-volt border-volt"
-                  : "bg-surface-high text-on-surface border-outline-variant hover:border-volt"
-              )}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        <SlidingTabs
+          options={CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+          value={category}
+          onChange={setCategory}
+          layoutGroupId="news-category-tabs"
+        />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

@@ -1,7 +1,19 @@
-import { Download, FileText, HardDrive, Play, Star, Trash2 } from "lucide-react";
+import {
+  Download,
+  FileText,
+  HardDrive,
+  KeyRound,
+  Lock,
+  Play,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { DownloadStrip } from "../components/DownloadStrip";
+import { CopyKeyButton, SlidingTabs } from "../components/WatermelonUI";
 import { useKinetic } from "../lib/KineticContext";
 import { cn, formatPrice } from "../lib/format";
 
@@ -13,7 +25,7 @@ export function LibraryPage() {
     installGame,
     uninstallGame,
     toggleFavorite,
-    launchGame,
+    openLicenseModal,
     addToCart,
     toggleWishlist,
   } = useKinetic();
@@ -32,7 +44,9 @@ export function LibraryPage() {
         entry,
         game: state.games.find((g) => g.id === entry.gameId),
       }))
-      .filter((x): x is { entry: typeof x.entry; game: NonNullable<typeof x.game> } => Boolean(x.game));
+      .filter((x): x is { entry: typeof x.entry; game: NonNullable<typeof x.game> } =>
+        Boolean(x.game)
+      );
   }, [state]);
 
   const filteredItems = useMemo(() => {
@@ -47,6 +61,27 @@ export function LibraryPage() {
   }, [state]);
 
   if (!state) return null;
+
+  if (!state.authenticated || !state.profile) {
+    return (
+      <div className="max-w-lg mx-auto my-8 p-6 rounded bg-surface-container border border-outline-variant text-center flex flex-col items-center gap-3">
+        <Lock className="w-8 h-8 text-volt" strokeWidth={1.75} />
+        <h1 className="font-headline font-bold text-xl text-on-surface">
+          Sign In to Access Your Licensed Library
+        </h1>
+        <p className="text-xs text-on-surface-variant max-w-sm">
+          Game ownership and cryptographic license keys are tied to your ARCA account. Sign in as
+          Player (kaelen@arca.gg) or Admin (admin@arca.gg) to view, verify, and launch owned games.
+        </p>
+        <Link
+          to="/login"
+          className="mt-2 px-5 py-2.5 rounded bg-volt hover:bg-volt-hover text-on-volt text-xs font-bold"
+        >
+          Sign In Now
+        </Link>
+      </div>
+    );
+  }
 
   const activeSelection =
     ownedItems.find((i) => i.game.id === selectedGameId) ?? ownedItems[0] ?? null;
@@ -66,34 +101,25 @@ export function LibraryPage() {
 
       {/* Filter Bar & Disk Telemetry */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          {[
-            { key: "all" as const, label: `All Games (${ownedItems.length})` },
+        <SlidingTabs
+          options={[
+            { value: "all", label: "All Games", count: ownedItems.length },
             {
-              key: "installed" as const,
-              label: `Installed (${ownedItems.filter((i) => i.entry.installed).length})`,
+              value: "installed",
+              label: "Installed",
+              count: ownedItems.filter((i) => i.entry.installed).length,
             },
             {
-              key: "favorites" as const,
-              label: `Favorites (${ownedItems.filter((i) => i.entry.favorite).length})`,
+              value: "favorites",
+              label: "Favorites",
+              count: ownedItems.filter((i) => i.entry.favorite).length,
             },
-            { key: "wishlist" as const, label: `Wishlist (${wishlistGames.length})` },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => handleFilterChange(tab.key)}
-              className={cn(
-                "px-3 py-1.5 rounded-sm text-xs font-semibold border transition-colors duration-120",
-                filter === tab.key
-                  ? "bg-volt text-on-volt border-volt"
-                  : "bg-surface-high text-on-surface border-outline-variant hover:border-volt"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+            { value: "wishlist", label: "Wishlist", count: wishlistGames.length },
+          ]}
+          value={filter}
+          onChange={handleFilterChange}
+          layoutGroupId="library-filter-tabs"
+        />
 
         <div className="inline-flex items-center gap-2 font-mono text-xs text-on-surface-variant tabular-nums">
           <HardDrive className="w-4 h-4 text-cyan" strokeWidth={1.75} />
@@ -108,10 +134,10 @@ export function LibraryPage() {
             <div className="p-8 rounded bg-surface-container border border-outline-variant text-center">
               <p className="text-sm font-semibold text-on-surface">Your wishlist is empty</p>
               <Link
-                to="/"
+                to="/categories"
                 className="inline-block mt-3 px-4 py-2 rounded bg-volt text-on-volt text-xs font-bold"
               >
-                Browse Storefront
+                Browse Categories
               </Link>
             </div>
           ) : (
@@ -155,6 +181,20 @@ export function LibraryPage() {
             </div>
           )}
         </section>
+      ) : ownedItems.length === 0 ? (
+        <div className="p-10 rounded bg-surface-container border border-outline-variant text-center flex flex-col items-center gap-3">
+          <p className="text-base font-semibold text-on-surface">No owned games yet</p>
+          <p className="text-xs text-on-surface-variant max-w-md">
+            Claim the Weekly Free Spotlight or purchase a title using your ARCA Wallet credit to
+            mint your first verified game license.
+          </p>
+          <Link
+            to="/categories"
+            className="px-5 py-2 rounded bg-volt text-on-volt text-xs font-bold"
+          >
+            Explore Catalog
+          </Link>
+        </div>
       ) : (
         <>
           {/* Selected Game Hero */}
@@ -169,23 +209,34 @@ export function LibraryPage() {
                 <div className="absolute inset-0 bg-gradient-to-t from-surface-lowest via-surface-lowest/75 to-surface-lowest/20" />
                 <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
                   <div className="flex flex-col gap-1">
-                    <span className="font-mono text-xs font-semibold text-volt tabular-nums">
-                      {activeSelection.entry.installed ? "INSTALLED" : "READY TO INSTALL"} •{" "}
-                      {activeSelection.game.sizeGb.toFixed(1)} GB
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-volt tabular-nums">
+                        {activeSelection.entry.installed ? "INSTALLED" : "READY TO INSTALL"} •{" "}
+                        {activeSelection.game.sizeGb.toFixed(1)} GB
+                      </span>
+                      {activeSelection.entry.licenseRevoked ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-error/20 border border-error text-error font-mono text-[10px] font-bold">
+                          <ShieldAlert className="w-3 h-3" /> LICENSE REVOKED
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-volt/15 border border-volt/50 text-volt font-mono text-[10px] font-bold">
+                          <ShieldCheck className="w-3 h-3" /> VERIFIED LICENSE
+                        </span>
+                      )}
+                    </div>
                     <h1 className="font-headline font-bold text-3xl sm:text-4xl tracking-tight text-on-surface">
                       {activeSelection.game.title.toUpperCase()}
                     </h1>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     {activeSelection.entry.installed ? (
                       <button
                         type="button"
-                        onClick={() => void launchGame(activeSelection.game.id)}
+                        onClick={() => openLicenseModal(activeSelection.game.id)}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-volt hover:bg-volt-hover text-on-volt text-sm font-bold transition-colors duration-120"
                       >
-                        <Play className="w-4 h-4 fill-current" /> Play
+                        <Play className="w-4 h-4 fill-current" /> Authenticate &amp; Play
                       </button>
                     ) : (
                       <button
@@ -196,6 +247,14 @@ export function LibraryPage() {
                         <Download className="w-4 h-4" /> Install ({activeSelection.game.sizeGb} GB)
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => openLicenseModal(activeSelection.game.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded bg-surface-high border border-outline-variant hover:border-cyan text-xs font-semibold text-cyan"
+                    >
+                      <KeyRound className="w-4 h-4" /> License Key
+                    </button>
 
                     <button
                       type="button"
@@ -227,6 +286,21 @@ export function LibraryPage() {
                     )}
                   </div>
                 </div>
+              </div>
+
+              {/* License Key Bar */}
+              <div className="px-6 py-2.5 bg-surface-lowest border-t border-outline-variant flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 font-mono">
+                  <KeyRound className="w-3.5 h-3.5 text-volt" />
+                  <span className="text-on-surface-variant">Owned License Key:</span>
+                  <code className="text-on-surface font-semibold">
+                    {activeSelection.entry.licenseKey}
+                  </code>
+                  <span className="text-on-surface-variant">
+                    ({activeSelection.entry.ownedEdition})
+                  </span>
+                </div>
+                <CopyKeyButton value={activeSelection.entry.licenseKey} />
               </div>
 
               {/* Telemetry Stats Bar */}
@@ -315,9 +389,11 @@ export function LibraryPage() {
                     }}
                     className={cn(
                       "cursor-pointer flex items-center justify-between gap-3 p-2.5 rounded bg-surface-container border transition-colors duration-120",
-                      isSelected
-                        ? "border-volt"
-                        : "border-outline-variant hover:border-outline"
+                      entry.licenseRevoked
+                        ? "border-error/60"
+                        : isSelected
+                          ? "border-volt"
+                          : "border-outline-variant hover:border-outline"
                     )}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -333,12 +409,18 @@ export function LibraryPage() {
                         <span
                           className={cn(
                             "font-mono text-xs tabular-nums",
-                            entry.installed ? "text-volt" : "text-on-surface-variant"
+                            entry.licenseRevoked
+                              ? "text-error"
+                              : entry.installed
+                                ? "text-volt"
+                                : "text-on-surface-variant"
                           )}
                         >
-                          {entry.installed
-                            ? `Installed • ${entry.playtimeHours.toFixed(1)}h`
-                            : `Not Installed • ${game.sizeGb.toFixed(1)} GB`}
+                          {entry.licenseRevoked
+                            ? "License Revoked"
+                            : entry.installed
+                              ? `Installed • ${entry.playtimeHours.toFixed(1)}h`
+                              : `Not Installed • ${game.sizeGb.toFixed(1)} GB`}
                         </span>
                       </div>
                     </div>
@@ -348,12 +430,12 @@ export function LibraryPage() {
                       onClick={(e) => {
                         e.stopPropagation();
                         if (entry.installed) {
-                          void launchGame(game.id);
+                          openLicenseModal(game.id);
                         } else {
                           void installGame(game.id);
                         }
                       }}
-                      aria-label={entry.installed ? `Play ${game.title}` : `Install ${game.title}`}
+                      aria-label={entry.installed ? `Verify & Play ${game.title}` : `Install ${game.title}`}
                       className={cn(
                         "w-8 h-8 rounded flex items-center justify-center shrink-0 transition-colors duration-120",
                         entry.installed

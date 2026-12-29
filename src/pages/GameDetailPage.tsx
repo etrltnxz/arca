@@ -1,7 +1,9 @@
 import {
   Bookmark,
   ChevronRight,
+  KeyRound,
   Play,
+  ShieldCheck,
   ShoppingCart,
   ThumbsDown,
   ThumbsUp,
@@ -15,9 +17,17 @@ import { cn, formatPrice } from "../lib/format";
 export function GameDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { state, addToCart, toggleWishlist, claimFreeGame, launchGame, submitReview } = useKinetic();
+  const {
+    state,
+    addToCart,
+    toggleWishlist,
+    claimFreeGame,
+    openLicenseModal,
+    submitReview,
+  } = useKinetic();
 
-  const game = state?.games.find((g) => g.slug === slug || g.id === slug) ?? state?.games[0] ?? null;
+  const game =
+    state?.games.find((g) => g.slug === slug || g.id === slug) ?? state?.games[0] ?? null;
 
   const [activeShotIdx, setActiveShotIdx] = useState(0);
   const [edition, setEdition] = useState<"Standard" | "Deluxe">("Standard");
@@ -33,12 +43,17 @@ export function GameDetailPage() {
   const activeRetail = edition === "Deluxe" ? game.retailCents + 1500 : game.retailCents;
 
   const owned = state.library.find((l) => l.gameId === game.id);
+  const hasActiveLicense = Boolean(owned && !owned.licenseRevoked);
   const wishlisted = state.wishlist.includes(game.id);
   const reviews = state.reviews.filter((r) => r.gameId === game.id);
   const friendsWhoOwn = state.friends.filter((f) => f.ownsSolaris);
 
   const handleReviewSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!state.authenticated) {
+      navigate("/login");
+      return;
+    }
     if (!reviewText.trim()) return;
     setSubmitting(true);
     const ok = await submitReview(game.id, recommended, reviewText);
@@ -52,10 +67,15 @@ export function GameDetailPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-on-surface-variant">
           <Link to="/" className="hover:text-on-surface">
-            Store
+            Beranda
           </Link>
           <ChevronRight className="w-3.5 h-3.5" />
-          <span>{game.genre}</span>
+          <Link
+            to={`/categories?category=${encodeURIComponent(game.category)}`}
+            className="hover:text-volt text-cyan"
+          >
+            {game.category}
+          </Link>
           <ChevronRight className="w-3.5 h-3.5" />
           <span className="text-on-surface font-semibold">{game.title}</span>
         </nav>
@@ -98,15 +118,22 @@ export function GameDetailPage() {
           </div>
         </div>
 
-        {/* Purchase Card */}
+        {/* Purchase & Ownership Auth Card */}
         <div className="lg:col-span-4 rounded bg-surface-container border border-outline-variant p-5 flex flex-col gap-4">
-          <div>
-            <h1 className="font-headline font-bold text-2xl tracking-tight text-on-surface">
-              {game.title.toUpperCase()}
-            </h1>
-            <p className="text-xs text-on-surface-variant mt-0.5">
-              {game.developer} • {game.genre}
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h1 className="font-headline font-bold text-2xl tracking-tight text-on-surface">
+                {game.title.toUpperCase()}
+              </h1>
+              <p className="text-xs text-on-surface-variant mt-0.5">
+                {game.developer} • {game.category}
+              </p>
+            </div>
+            {hasActiveLicense && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-volt/15 border border-volt/50 font-mono text-[10px] text-volt shrink-0">
+                <ShieldCheck className="w-3 h-3" /> Licensed
+              </span>
+            )}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -165,19 +192,25 @@ export function GameDetailPage() {
             </div>
           </div>
 
-          {owned ? (
+          {hasActiveLicense ? (
             <button
               type="button"
-              onClick={() => (owned.installed ? void launchGame(game.id) : navigate("/library"))}
+              onClick={() => openLicenseModal(game.id)}
               className="w-full py-2.5 rounded bg-volt hover:bg-volt-hover text-on-volt text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors duration-120"
             >
-              <Play className="w-4 h-4 fill-current" />
-              {owned.installed ? "Launch Game" : "Manage in Library"}
+              <KeyRound className="w-4 h-4" />
+              Authenticate License &amp; Play
             </button>
           ) : game.isWeeklyFree && edition === "Standard" ? (
             <button
               type="button"
-              onClick={() => void claimFreeGame(game.id)}
+              onClick={() => {
+                if (!state.authenticated) {
+                  navigate("/login");
+                  return;
+                }
+                void claimFreeGame(game.id);
+              }}
               className="w-full py-2.5 rounded bg-volt hover:bg-volt-hover text-on-volt text-sm font-bold transition-colors duration-120"
             >
               Claim Free Forever
@@ -186,6 +219,10 @@ export function GameDetailPage() {
             <button
               type="button"
               onClick={async () => {
+                if (!state.authenticated) {
+                  navigate("/login");
+                  return;
+                }
                 const ok = await addToCart(game.id, edition);
                 if (ok) navigate("/cart");
               }}
@@ -198,14 +235,26 @@ export function GameDetailPage() {
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={() => void addToCart(game.id, edition)}
+              onClick={() => {
+                if (!state.authenticated) {
+                  navigate("/login");
+                  return;
+                }
+                void addToCart(game.id, edition);
+              }}
               className="inline-flex items-center justify-center gap-1.5 py-2 rounded bg-surface-high border border-outline-variant hover:border-volt text-xs font-semibold text-on-surface transition-colors duration-120"
             >
               <ShoppingCart className="w-3.5 h-3.5" strokeWidth={1.75} /> Add to Cart
             </button>
             <button
               type="button"
-              onClick={() => void toggleWishlist(game.id)}
+              onClick={() => {
+                if (!state.authenticated) {
+                  navigate("/login");
+                  return;
+                }
+                void toggleWishlist(game.id);
+              }}
               className={cn(
                 "inline-flex items-center justify-center gap-1.5 py-2 rounded border text-xs font-semibold transition-colors duration-120",
                 wishlisted
@@ -213,16 +262,30 @@ export function GameDetailPage() {
                   : "bg-surface-high border-outline-variant hover:border-outline text-on-surface"
               )}
             >
-              <Bookmark className={cn("w-3.5 h-3.5", wishlisted && "fill-current")} strokeWidth={1.75} />
+              <Bookmark
+                className={cn("w-3.5 h-3.5", wishlisted && "fill-current")}
+                strokeWidth={1.75}
+              />
               {wishlisted ? "Wishlisted" : "Wishlist"}
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => openLicenseModal(game.id)}
+            className="w-full py-2 rounded bg-surface-low border border-outline-variant hover:border-cyan text-xs font-mono text-cyan inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <KeyRound className="w-3.5 h-3.5" /> Check Game Ownership / License Key
+          </button>
 
           <div className="p-2.5 rounded bg-surface-low border border-outline-variant flex items-center gap-2 text-xs text-on-surface-variant">
             <Users className="w-4 h-4 text-cyan shrink-0" strokeWidth={1.75} />
             <span>
               <strong className="text-on-surface">
-                {friendsWhoOwn.slice(0, 2).map((f) => f.handle).join(", ")}
+                {friendsWhoOwn
+                  .slice(0, 2)
+                  .map((f) => f.handle)
+                  .join(", ")}
               </strong>{" "}
               and {Math.max(1, friendsWhoOwn.length - 2)} other friend own this
             </span>
@@ -237,12 +300,13 @@ export function GameDetailPage() {
           <p className="text-sm leading-relaxed text-on-surface-variant">{game.description}</p>
           <div className="flex flex-wrap gap-2 pt-1">
             {game.tags.map((tag) => (
-              <span
+              <Link
                 key={tag}
-                className="px-2.5 py-1 rounded-sm bg-surface-high border border-outline-variant text-xs font-medium text-on-surface"
+                to={`/categories?q=${encodeURIComponent(tag)}`}
+                className="px-2.5 py-1 rounded-sm bg-surface-high border border-outline-variant hover:border-volt text-xs font-medium text-on-surface transition-colors"
               >
                 {tag}
-              </span>
+              </Link>
             ))}
           </div>
         </section>
@@ -322,14 +386,15 @@ export function GameDetailPage() {
           ))}
         </div>
 
-        {/* Post Review Form */}
         <form
           onSubmit={handleReviewSubmit}
           className="p-4 rounded bg-surface-low border border-outline-variant flex flex-col gap-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-on-surface">
-              Write a review as {state.profile.handle}
+              {state.authenticated && state.profile
+                ? `Write a review as ${state.profile.handle}`
+                : "Sign in to publish a verified review"}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -369,10 +434,14 @@ export function GameDetailPage() {
           <div className="flex justify-end">
             <button
               type="submit"
-              disabled={submitting || !reviewText.trim()}
+              disabled={submitting || (state.authenticated && !reviewText.trim())}
               className="px-4 py-1.5 rounded bg-volt hover:bg-volt-hover disabled:opacity-40 text-on-volt text-xs font-bold transition-colors"
             >
-              {submitting ? "Publishing..." : "Publish Review"}
+              {!state.authenticated
+                ? "Sign In to Review"
+                : submitting
+                  ? "Publishing..."
+                  : "Publish Review"}
             </button>
           </div>
         </form>

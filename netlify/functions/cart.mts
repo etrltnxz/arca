@@ -1,11 +1,21 @@
-import type { Config } from "@netlify/functions";
-import { jsonResponse, loadState, saveState } from "../lib/store";
+import type { Config, Context } from "@netlify/functions";
+import { extractSession } from "../lib/auth";
+import { jsonResponse, loadDb, saveDb } from "../lib/store";
 
-export default async (req: Request) => {
-  const { state } = await loadState();
+export default async (req: Request, context: Context) => {
+  const session = extractSession(req, context);
+  if (!session) {
+    return jsonResponse({ error: "Please sign in to manage your cart." }, 401);
+  }
+
+  const { db } = await loadDb();
+  const user = db.users.find((u) => u.id === session.uid);
+  if (!user) {
+    return jsonResponse({ error: "Account not found." }, 401);
+  }
 
   if (req.method === "GET") {
-    return jsonResponse({ cart: state.cart });
+    return jsonResponse({ cart: user.cart });
   }
 
   if (req.method === "POST") {
@@ -18,24 +28,24 @@ export default async (req: Request) => {
     if (!gameId) {
       return jsonResponse({ error: "gameId is required" }, 400);
     }
-    const game = state.games.find((g) => g.id === gameId);
+    const game = db.games.find((g) => g.id === gameId);
     if (!game) {
       return jsonResponse({ error: "Game not found" }, 404);
     }
 
-    const existing = state.cart.find((c) => c.gameId === gameId);
+    const existing = user.cart.find((c) => c.gameId === gameId);
     if (existing) {
       existing.edition = edition;
     } else {
-      state.cart.push({
+      user.cart.push({
         id: `cart-${gameId}-${Date.now()}`,
         gameId,
         edition,
       });
     }
 
-    await saveState(state);
-    return jsonResponse({ cart: state.cart, message: `Added ${game.title} (${edition}) to cart` });
+    await saveDb(db);
+    return jsonResponse({ cart: user.cart, message: `Added ${game.title} (${edition}) to cart` });
   }
 
   if (req.method === "DELETE") {
@@ -46,12 +56,12 @@ export default async (req: Request) => {
     if (!body.gameId) {
       return jsonResponse({ error: "gameId is required" }, 400);
     }
-    state.cart = state.cart.filter((c) => c.gameId !== body.gameId);
-    if (body.moveToWishlist && !state.wishlist.includes(body.gameId)) {
-      state.wishlist.push(body.gameId);
+    user.cart = user.cart.filter((c) => c.gameId !== body.gameId);
+    if (body.moveToWishlist && !user.wishlist.includes(body.gameId)) {
+      user.wishlist.push(body.gameId);
     }
-    await saveState(state);
-    return jsonResponse({ cart: state.cart, wishlist: state.wishlist });
+    await saveDb(db);
+    return jsonResponse({ cart: user.cart, wishlist: user.wishlist });
   }
 
   return jsonResponse({ error: "Method not allowed" }, 405);
