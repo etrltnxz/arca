@@ -4,18 +4,35 @@ import type { UserRole } from "../../src/lib/types";
 
 export const SESSION_COOKIE_NAME = "arca_session";
 
-function getAuthSecret(): string {
+function getEnvVar(key: string): string | undefined {
   try {
     const netlifyGlobal = (
       globalThis as unknown as { Netlify?: { env?: { get?: (k: string) => string | undefined } } }
     ).Netlify;
-    const fromEnv =
-      netlifyGlobal?.env?.get?.("KINETIC_AUTH_SECRET") ?? process.env.KINETIC_AUTH_SECRET;
-    if (fromEnv && fromEnv.length >= 16) return fromEnv;
+    return netlifyGlobal?.env?.get?.(key) ?? process.env[key];
   } catch {
-    // ignore
+    return process.env[key];
   }
-  return "kinetic-volt-obsidian-signing-key-v2-2026";
+}
+
+export function isProductionEnv(): boolean {
+  const ctx = getEnvVar("CONTEXT");
+  return (
+    ctx === "production" ||
+    ctx === "deploy-preview" ||
+    ctx === "branch-deploy" ||
+    getEnvVar("NODE_ENV") === "production"
+  );
+}
+
+export function getAuthSecret(): string {
+  const fromEnv = getEnvVar("ARCA_AUTH_SECRET");
+  if (fromEnv && fromEnv.length >= 16) return fromEnv;
+  if (isProductionEnv()) {
+    throw new Error("ARCA_AUTH_SECRET environment variable (min 16 chars) is required in production.");
+  }
+  // shortcut: local-dev-only fallback secret; production throws above if ARCA_AUTH_SECRET is unset
+  return "arca-local-dev-only-signing-secret-do-not-use-in-prod";
 }
 
 export function hashPassword(password: string, salt: string): string {
@@ -42,7 +59,7 @@ export interface SessionPayload {
 export function signSessionToken(payload: Omit<SessionPayload, "exp">): string {
   const full: SessionPayload = {
     ...payload,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
+    exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
   };
   const body = Buffer.from(JSON.stringify(full)).toString("base64url");
   const sig = createHmac("sha256", getAuthSecret()).update(body).digest("base64url");
@@ -68,21 +85,18 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
 }
 
 export function extractSession(req: Request, context?: Context): SessionPayload | null {
-  // 1. Authorization header
   const authHeader = req.headers.get("authorization");
   if (authHeader?.startsWith("Bearer ")) {
     const fromHeader = verifySessionToken(authHeader.slice(7).trim());
     if (fromHeader) return fromHeader;
   }
 
-  // 2. Netlify Context cookies
   const fromCtx = context?.cookies?.get?.(SESSION_COOKIE_NAME);
   if (fromCtx) {
     const verified = verifySessionToken(fromCtx);
     if (verified) return verified;
   }
 
-  // 3. Raw Cookie header fallback
   const rawCookie = req.headers.get("cookie") ?? "";
   for (const part of rawCookie.split(";")) {
     const [k, ...rest] = part.trim().split("=");
@@ -94,12 +108,37 @@ export function extractSession(req: Request, context?: Context): SessionPayload 
   return null;
 }
 
-export function buildSetSessionCookieHeader(token: string): string {
-  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`;
+export function isSecureRequest(req: Request): boolean {
+  const proto = req.headers.get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0].trim() === "https";
+  return req.url.startsWith("https://") || isProductionEnv();
 }
 
-export function buildClearSessionCookieHeader(): string {
-  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+export function buildSetSessionCookieHeader(token: string, req?: Request): string {
+  const secure = req ? isSecureRequest(req) : isProductionEnv();
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${
+    secure ? "; Secure" : ""
+  }`;
+}
+
+export function buildClearSessionCookieHeader(req?: Request): string {
+  const secure = req ? isSecureRequest(req) : isProductionEnv();
+  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${
+    secure ? "; Secure" : ""
+  }`;
+}
+
+export function isSameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true; // non-browser or same-origin navigation without Origin
+  try {
+    const reqUrl = new URL(req.url);
+    const originUrl = new URL(origin);
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? reqUrl.host;
+    return originUrl.host === host;
+  } catch {
+    return false;
+  }
 }
 
 export function generateLicenseKey(userId: string, gameId: string): string {
@@ -109,6 +148,13 @@ export function generateLicenseKey(userId: string, gameId: string): string {
     .toUpperCase();
   const prefix = gameId.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase().padEnd(4, "X");
   return `ARC-${prefix}-${digest.slice(0, 4)}-${digest.slice(4, 8)}`;
+}
+
+export function verifyLicenseKey(userId: string, gameId: string, candidateKey: string): boolean {
+  const expected = generateLicenseKey(userId, gameId);
+  const a = Buffer.from(candidateKey);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export function signLicense(

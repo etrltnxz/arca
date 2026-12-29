@@ -24,7 +24,7 @@ export default async (req: Request, context: Context) => {
     return jsonResponse(
       { ok: true, state: buildClientState(db, null, engine) },
       200,
-      { "set-cookie": buildClearSessionCookieHeader() }
+      { "set-cookie": buildClearSessionCookieHeader(req) }
     );
   }
 
@@ -55,11 +55,10 @@ export default async (req: Request, context: Context) => {
     return jsonResponse(
       {
         ok: true,
-        token,
         state: buildClientState(db, user.id, engine),
       },
       200,
-      { "set-cookie": buildSetSessionCookieHeader(token) }
+      { "set-cookie": buildSetSessionCookieHeader(token, req) }
     );
   }
 
@@ -132,11 +131,10 @@ export default async (req: Request, context: Context) => {
     return jsonResponse(
       {
         ok: true,
-        token,
         state: buildClientState(db, newUser.id, engine),
       },
       201,
-      { "set-cookie": buildSetSessionCookieHeader(token) }
+      { "set-cookie": buildSetSessionCookieHeader(token, req) }
     );
   }
 
