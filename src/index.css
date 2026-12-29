@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@theme {
+  /* KINETIC — Volt Obsidian Color Tokens */
+  --color-volt: #c8ff2e;
+  --color-volt-hover: #bff520;
+  --color-on-volt: #151f00;
+
+  --color-cyan: #38bdf8;
+  --color-on-cyan: #001e2c;
+  --color-cyan-container: #004c69;
+
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-error: #ffb4ab;
+
+  --color-surface: #111315;
+  --color-surface-lowest: #0c0e10;
+  --color-surface-low: #181a1d;
+  --color-surface-container: #1e2024;
+  --color-surface-high: #26292e;
+  --color-surface-highest: #31353b;
+
+  --color-on-surface: #f1f0f3;
+  --color-on-surface-variant: #a8acb3;
+  --color-outline: #6e737b;
+  --color-outline-variant: #2e3238;
+
+  /* Typography */
+  --font-headline: "Syne", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, SFMono-Regular, monospace;
+
+  /* Sharp Industrial Radii */
+  --radius-none: 0px;
+  --radius-sm: 2px;
+  --radius-DEFAULT: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    font-family: var(--font-body);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-volt);
+    outline-offset: 2px;
+  }
+
+  /* Quiet obsidian scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-surface-lowest);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-surface-highest);
+    border-radius: 2px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-outline);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
