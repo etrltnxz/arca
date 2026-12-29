@@ -1,7 +1,8 @@
-import type { Config } from "@netlify/functions";
+import type { Config, Context } from "@netlify/functions";
+import { extractSession } from "../lib/auth";
 import { jsonResponse, loadDb, saveDb } from "../lib/store";
 
-export default async (req: Request) => {
+export default async (req: Request, context: Context) => {
   const { db } = await loadDb();
 
   if (req.method === "GET") {
@@ -12,10 +13,19 @@ export default async (req: Request) => {
     return jsonResponse({ error: "Method not allowed" }, 405);
   }
 
+  const session = extractSession(req, context);
+  if (!session) {
+    return jsonResponse({ error: "Sign in required to control downloads." }, 401);
+  }
+
   const body = (await req.json().catch(() => ({}))) as {
     id?: string;
     action?: "toggle" | "step";
   };
+
+  if (body.action !== "toggle" && body.action !== "step") {
+    return jsonResponse({ error: "Invalid action. Expected 'toggle' or 'step'." }, 400);
+  }
 
   const target = db.downloads.find((d) => d.id === body.id) ?? db.downloads[0];
   if (!target) {
