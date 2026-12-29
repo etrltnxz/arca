@@ -107,8 +107,8 @@ export function AdminDashboardPage() {
           Admin Authorization Required
         </h1>
         <p className="text-xs text-on-surface-variant max-w-sm">
-          Sign in with an Administrator account (admin@arca.gg / admin123) to manage the
-          game catalog, issue or revoke user game licenses, and inspect live order telemetry.
+          Sign in with an Administrator account to manage the game catalog, issue or revoke user
+          game licenses, and inspect live order telemetry.
         </p>
         <Link
           to="/login"

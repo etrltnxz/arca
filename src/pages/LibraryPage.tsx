@@ -70,8 +70,8 @@ export function LibraryPage() {
           Sign In to Access Your Licensed Library
         </h1>
         <p className="text-xs text-on-surface-variant max-w-sm">
-          Game ownership and cryptographic license keys are tied to your ARCA account. Sign in as
-          Player (kaelen@arca.gg) or Admin (admin@arca.gg) to view, verify, and launch owned games.
+          Game ownership and cryptographic license keys are tied to your ARCA account. Sign in or
+          create an account to view, verify, and launch owned games.
         </p>
         <Link
           to="/login"

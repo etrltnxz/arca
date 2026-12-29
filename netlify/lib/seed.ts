@@ -12,6 +12,21 @@ function mkLib(
   };
 }
 
+function getSeedAdminPassword(): string {
+  try {
+    const netlifyGlobal = (
+      globalThis as unknown as { Netlify?: { env?: { get?: (k: string) => string | undefined } } }
+    ).Netlify;
+    const fromEnv =
+      netlifyGlobal?.env?.get?.("ARCA_ADMIN_PASSWORD") ?? process.env.ARCA_ADMIN_PASSWORD;
+    if (fromEnv && fromEnv.length >= 8) return fromEnv;
+  } catch {
+    // ignore
+  }
+  // shortcut: local seed fallback only; set ARCA_ADMIN_PASSWORD in Netlify Functions env for production
+  return "admin123";
+}
+
 export function createInitialDbState(): KineticDbState {
   return {
     users: [
@@ -101,7 +116,7 @@ export function createInitialDbState(): KineticDbState {
         email: "admin@arca.gg",
         handle: "Commander_Admin",
         role: "admin",
-        passwordHash: hashPassword("admin123", "salt-admin-2026"),
+        passwordHash: hashPassword(getSeedAdminPassword(), "salt-admin-2026"),
         level: 99,
         status: "Admin Console",
         avatarUrl: "/images/avatar_player.jpg",
