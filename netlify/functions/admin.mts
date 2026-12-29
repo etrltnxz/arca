@@ -73,7 +73,7 @@ export default async (req: Request, context: Context) => {
       const body = (await req.json().catch(() => ({}))) as Partial<Game>;
       const title = (body.title ?? "").trim();
       const developer = (body.developer ?? "ARCA Studios").trim();
-      const category = (body.category ?? body.genre ?? "Action RPG").trim();
+      const category = (body.category ?? "Action RPG").trim();
       if (!title) {
         return jsonResponse({ error: "Game title is required" }, 400);
       }
@@ -119,7 +119,6 @@ export default async (req: Request, context: Context) => {
         slug: id,
         title,
         developer,
-        genre: category,
         category,
         tags: Array.isArray(body.tags) && body.tags.length > 0 ? body.tags : [category, "Controller Ready"],
         tagline: body.tagline?.trim() || `${title} — curated title published on ARCA Client.`,
@@ -190,7 +189,6 @@ export default async (req: Request, context: Context) => {
       if (body.developer !== undefined) game.developer = body.developer.trim() || game.developer;
       if (body.category !== undefined) {
         game.category = body.category.trim() || game.category;
-        game.genre = game.category;
       }
       if (body.retailCents !== undefined) {
         const parsedRetail = parseFiniteInt(body.retailCents, game.retailCents, 0, 500_000);

@@ -47,8 +47,7 @@ export default async (req: Request, context: Context) => {
     const matchesCat =
       !category ||
       category === "all" ||
-      g.category.toLowerCase() === category ||
-      g.genre.toLowerCase() === category;
+      g.category.toLowerCase() === category;
     const matchesTag = !tag || g.tags.some((t) => t.toLowerCase() === tag);
     const matchesPrice =
       price === "all" ||

@@ -12,7 +12,6 @@ export interface Game {
   slug: string;
   title: string;
   developer: string;
-  genre: string;
   category: string;
   tags: string[];
   tagline: string;
