@@ -95,6 +95,7 @@ export function CartCheckoutPage() {
       paymentMethod,
       promoCode: appliedPromo ?? undefined,
       giftRecipient: isGift ? giftRecipient : null,
+      sandboxConfirm: paymentMethod !== "ARCA Wallet",
     });
     setProcessing(false);
     if (order) {

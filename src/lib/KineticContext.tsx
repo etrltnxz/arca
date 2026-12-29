@@ -58,6 +58,7 @@ interface KineticContextValue {
     paymentMethod: string;
     promoCode?: string;
     giftRecipient?: string | null;
+    sandboxConfirm?: boolean;
   }) => Promise<OrderRecord | null>;
 }
 
@@ -442,6 +443,7 @@ export function KineticProvider({ children }: { children: ReactNode }) {
       paymentMethod: string;
       promoCode?: string;
       giftRecipient?: string | null;
+      sandboxConfirm?: boolean;
     }) => {
       const res = await fetch("/api/checkout", {
         method: "POST",
