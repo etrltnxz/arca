@@ -1,5 +1,5 @@
 import type { Config, Context } from "@netlify/functions";
-import { extractSession, generateLicenseKey } from "../lib/auth";
+import { extractSession, generateLicenseKey, verifyLicenseKey } from "../lib/auth";
 import { jsonResponse, loadDb, saveDb, toProfile } from "../lib/store";
 
 export default async (req: Request, context: Context) => {
@@ -107,12 +107,23 @@ export default async (req: Request, context: Context) => {
     if (!entry) {
       return jsonResponse({ error: "Launch blocked: no valid license found for this account." }, 403);
     }
-    if (entry.licenseRevoked) {
-      return jsonResponse({ error: "Launch blocked: this game license has been revoked." }, 403);
+    if (entry.licenseRevoked || !verifyLicenseKey(user.id, game.id, entry.licenseKey)) {
+      return jsonResponse({ error: "Launch blocked: game license is revoked or invalid." }, 403);
     }
     entry.installed = true;
     entry.lastPlayed = "Just now";
     entry.playtimeHours = Number((entry.playtimeHours + 0.5).toFixed(1));
+    db.licenseAudit.unshift({
+      id: `aud-${Date.now()}`,
+      userId: user.id,
+      userHandle: user.handle,
+      gameId: game.id,
+      gameTitle: game.title,
+      licenseKey: entry.licenseKey,
+      outcome: "VERIFIED",
+      timestamp: new Date().toISOString(),
+    });
+    db.licenseAudit = db.licenseAudit.slice(0, 30);
     db.activities.unshift({
       id: `act-${Date.now()}`,
       actor: user.handle,

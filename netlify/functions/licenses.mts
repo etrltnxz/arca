@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { Config, Context } from "@netlify/functions";
 import type { LicenseVerificationResult } from "../../src/lib/types";
-import { extractSession, signLicense } from "../lib/auth";
+import { extractSession, signLicense, verifyLicenseKey } from "../lib/auth";
 import { jsonResponse, loadDb, saveDb } from "../lib/store";
 
 export default async (req: Request, context: Context) => {
@@ -81,6 +81,32 @@ export default async (req: Request, context: Context) => {
     const res: LicenseVerificationResult = {
       verified: false,
       reason: "LICENSE_REVOKED",
+      gameId: game.id,
+      gameTitle: game.title,
+      ownerHandle: user.handle,
+      licenseKey: entry.licenseKey,
+      verifiedAt,
+    };
+    return jsonResponse(res, 403);
+  }
+
+  if (!verifyLicenseKey(user.id, game.id, entry.licenseKey)) {
+    db.licenseAudit.unshift({
+      id: `aud-${Date.now()}`,
+      userId: user.id,
+      userHandle: user.handle,
+      gameId: game.id,
+      gameTitle: game.title,
+      licenseKey: entry.licenseKey,
+      outcome: "DENIED_REVOKED",
+      timestamp: verifiedAt,
+    });
+    db.licenseAudit = db.licenseAudit.slice(0, 30);
+    await saveDb(db);
+
+    const res: LicenseVerificationResult = {
+      verified: false,
+      reason: "SIGNATURE_MISMATCH",
       gameId: game.id,
       gameTitle: game.title,
       ownerHandle: user.handle,
