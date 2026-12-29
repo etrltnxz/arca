@@ -24,7 +24,6 @@ interface KineticContextValue {
   state: KineticClientState | null;
   loading: boolean;
   error: string | null;
-  storageEngine: string;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   runningGameId: string | null;
@@ -66,7 +65,6 @@ const KineticContext = createContext<KineticContextValue | null>(null);
 
 export function KineticProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<KineticClientState | null>(null);
-  const [storageEngine, setStorageEngine] = useState<string>("loading");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -93,7 +91,6 @@ export function KineticProvider({ children }: { children: ReactNode }) {
       if (!res.ok) throw new Error(`Bootstrap failed (${res.status})`);
       const data = (await res.json()) as KineticClientState;
       setState(data);
-      setStorageEngine(data.storageEngine ?? "postgres");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load ARCA client state");
     } finally {
@@ -491,7 +488,6 @@ export function KineticProvider({ children }: { children: ReactNode }) {
       state,
       loading,
       error,
-      storageEngine,
       searchQuery,
       setSearchQuery,
       runningGameId,
@@ -523,7 +519,6 @@ export function KineticProvider({ children }: { children: ReactNode }) {
       state,
       loading,
       error,
-      storageEngine,
       searchQuery,
       runningGameId,
       licenseModalGameId,

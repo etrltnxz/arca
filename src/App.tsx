@@ -1,15 +1,39 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ArcaLogo } from "./components/ArcaLogo";
 import { LauncherShell } from "./components/LauncherShell";
 import { KineticProvider, useKinetic } from "./lib/KineticContext";
-import { AdminDashboardPage } from "./pages/AdminDashboardPage";
-import { CartCheckoutPage } from "./pages/CartCheckoutPage";
-import { CategoriesPage } from "./pages/CategoriesPage";
-import { GameDetailPage } from "./pages/GameDetailPage";
-import { LibraryPage } from "./pages/LibraryPage";
-import { LoginPage } from "./pages/LoginPage";
-import { NewsCommunityPage } from "./pages/NewsCommunityPage";
 import { StoreHomePage } from "./pages/StoreHomePage";
+
+const CategoriesPage = lazy(() =>
+  import("./pages/CategoriesPage").then((m) => ({ default: m.CategoriesPage }))
+);
+const GameDetailPage = lazy(() =>
+  import("./pages/GameDetailPage").then((m) => ({ default: m.GameDetailPage }))
+);
+const LibraryPage = lazy(() =>
+  import("./pages/LibraryPage").then((m) => ({ default: m.LibraryPage }))
+);
+const CartCheckoutPage = lazy(() =>
+  import("./pages/CartCheckoutPage").then((m) => ({ default: m.CartCheckoutPage }))
+);
+const NewsCommunityPage = lazy(() =>
+  import("./pages/NewsCommunityPage").then((m) => ({ default: m.NewsCommunityPage }))
+);
+const LoginPage = lazy(() =>
+  import("./pages/LoginPage").then((m) => ({ default: m.LoginPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import("./pages/AdminDashboardPage").then((m) => ({ default: m.AdminDashboardPage }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="py-16 flex items-center justify-center font-mono text-xs text-on-surface-variant">
+      Loading view...
+    </div>
+  );
+}
 
 function AppRoutes() {
   const { loading, error, refresh } = useKinetic();
@@ -43,17 +67,19 @@ function AppRoutes() {
 
   return (
     <LauncherShell>
-      <Routes>
-        <Route path="/" element={<StoreHomePage />} />
-        <Route path="/categories" element={<CategoriesPage />} />
-        <Route path="/game/:slug" element={<GameDetailPage />} />
-        <Route path="/library" element={<LibraryPage />} />
-        <Route path="/cart" element={<CartCheckoutPage />} />
-        <Route path="/news" element={<NewsCommunityPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/admin" element={<AdminDashboardPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path="/" element={<StoreHomePage />} />
+          <Route path="/categories" element={<CategoriesPage />} />
+          <Route path="/game/:slug" element={<GameDetailPage />} />
+          <Route path="/library" element={<LibraryPage />} />
+          <Route path="/cart" element={<CartCheckoutPage />} />
+          <Route path="/news" element={<NewsCommunityPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </LauncherShell>
   );
 }
